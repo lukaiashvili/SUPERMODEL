@@ -1,5 +1,18 @@
 # Status — 18 Dec 2026
 
+## Migration update — 18 Dec 2026, 20:00 UTC
+
+- Code: github.com/lukaiashvili/SUPERMODEL (identical to the old Analytics repo at a8ca6e3; history squashed).
+- Railway: new project with services SUPERMODEL (Railpack build, does not read railway.json) and Postgres 18.7.
+  Database restored from `football_analytics_2026-12-18.dump`; 29 tables, migrations 001–009, counts verified.
+- Data: 6 matches. EPL 1983546 (round 1, the owner's test match) and 1983845 (round 13, five-league trial);
+  one trial match each from LaLiga 1994095 (import failed on a reused event id, fixed in code, needs reprocess),
+  Serie A 1980953, Bundesliga 1995489, Ligue 1 1984113. Season calendars for all five leagues (1,752 fixtures).
+- Scope: real data collection and ML training on the Premier League only. ML reads `ML_COMPETITION_SOURCE_IDS`
+  (default `2` = EPL); the team prediction page uses the team's own competition for the league mean.
+- Missing on Railway: ADMIN_TOKEN and CORS_ORIGINS on SUPERMODEL; fa-cron, fa-backups bucket and fa-ml services.
+  Each needs the owner's approval. The sections below describe the state before the Railway deployment.
+
 Status labels: VERIFIED = implemented and tested · IMPLEMENTED = code exists, not fully tested ·
 NOT IMPLEMENTED · UNAVAILABLE = the source does not provide it · BLOCKED = cannot proceed (reason given).
 
