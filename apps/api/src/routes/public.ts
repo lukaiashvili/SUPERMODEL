@@ -352,7 +352,10 @@ export async function publicRoutes(app: FastifyInstance) {
     const obs = (await db.query(`SELECT m.kickoff_at, s.value, (s.team_id=m.home_team_id) AS is_home FROM team_match_stats s JOIN matches m ON m.id=s.match_id
       WHERE s.team_id=$1 AND s.stat_key=$2 AND s.value IS NOT NULL ${venueSql} ORDER BY m.kickoff_at`, [q.teamId, q.statKey])).rows
       .map((r) => ({ date: new Date(r.kickoff_at).toISOString(), value: Number(r.value), isHome: r.is_home }));
-    const league = (await db.query(`SELECT avg(value) AS mean, var_samp(value) AS var FROM team_match_stats WHERE stat_key=$1 AND value IS NOT NULL`, [q.statKey])).rows[0];
+    // League average only from the team's own competition(s): sample matches from other leagues must not leak in.
+    const league = (await db.query(`SELECT avg(s.value) AS mean, var_samp(s.value) AS var FROM team_match_stats s JOIN matches m ON m.id=s.match_id
+      WHERE s.stat_key=$1 AND s.value IS NOT NULL
+        AND m.competition_id IN (SELECT competition_id FROM matches WHERE home_team_id=$2 OR away_team_id=$2)`, [q.statKey, q.teamId])).rows[0];
     const ctx = { leagueMean: league.mean ?? undefined, leagueVar: league.var ?? undefined };
     const models = MODELS.map((mdl) => {
       const next = mdl.predict(obs, ctx);
