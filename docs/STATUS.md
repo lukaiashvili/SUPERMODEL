@@ -1,5 +1,24 @@
 # Status — 18 Dec 2026
 
+## Steps 1–4 done — 18 Dec 2026, 20:55 UTC
+
+- ADMIN_TOKEN and CORS_ORIGINS (https://www.whoscored.com) are set on SUPERMODEL. The admin check returns 401 without the token.
+- The 6 existing matches were reprocessed from their stored raw payloads, and all are at 100%. Reprocessing is idempotent:
+  two passes gave identical content with no duplicates. LaLiga 1994095 is now fully imported.
+- fa-cron (`npm run cron`, every 6 hours) and a private bucket `fa-backups` are running. The first weekly backup ran and a local
+  restore test on a throwaway database passed. Railway is now on the Hobby plan.
+- EPL 2026/27 rounds 1–15: 148 new matches were captured from WhoScored, so the database now holds all 150 EPL matches
+  (10 per round). Every one is `imported` at 100%, with 0 duplicate matches and 154 raw rows from 154 distinct payloads.
+  Totals: 28 teams, 724 players, 239,846 events, 4,299 shots, 113,945 player stats and 14,212 team stats.
+  The 6 original matches are byte-identical to their state before capture.
+- Incident at 20:30 UTC: the Postgres volume filled up on the Trial plan's 500 MB limit (each match takes about 2.5 MB including WAL)
+  and Postgres crash-looped. After the upgrade to Hobby the volume was resized to 5,000 MB and Postgres
+  recovered from WAL with no data lost. The two matches cut off by the crash, 1983814 and 1983815, were
+  reprocessed from their stored raw payloads. Database size is now 274 MB.
+- Leftover job rows: #114 (cancelled) and #115 (stuck in `running`). Both were superseded by successful jobs #120 and #121,
+  so their matches are fine.
+- The capture token for this run (#7) has been revoked. The production smoke test passed 40/40.
+
 ## Migration update — 18 Dec 2026, 20:00 UTC
 
 - Code: github.com/lukaiashvili/SUPERMODEL (identical to the old Analytics repo at a8ca6e3; history squashed).
