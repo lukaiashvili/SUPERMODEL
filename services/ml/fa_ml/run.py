@@ -33,6 +33,9 @@ from .walkforward import Forecast, TeamRow, score, to_observations, walk_forward
 FEATURE_SNAPSHOT = "team-counts-v1"
 MIN_TRAIN_MATCHES = int(os.environ.get("ML_MIN_TRAIN_MATCHES", "60"))
 FEW_TEAM_MATCHES = 5
+# Competitions the models may train and forecast on, as WhoScored tournament ids. Default: Premier League (2) only.
+# Matches of other competitions can exist in the database (sample captures) and are never used unless listed here.
+ML_COMPETITIONS = [int(x) for x in os.environ.get("ML_COMPETITION_SOURCE_IDS", "2").split(",") if x.strip()]
 MODELS = {
     "league_mean": lambda o, t: league_mean_baseline(o, t),
     "poisson_team": lambda o, t: fit(o, t, "poisson", l2=1.0),
@@ -51,12 +54,13 @@ def load_rows(cur, stat_key: str, finished: bool) -> list[TeamRow]:
     cur.execute(
         """SELECT m.id, m.kickoff_at, m.competition_id, s.team_id, s.opp_id, s.is_home, t.value
              FROM matches m
+             JOIN competitions c ON c.id = m.competition_id AND c.source = 'whoscored' AND c.source_id = ANY(%s)
              CROSS JOIN LATERAL (VALUES (m.home_team_id, m.away_team_id, true), (m.away_team_id, m.home_team_id, false)) s(team_id, opp_id, is_home)
              LEFT JOIN team_match_stats t ON t.match_id = m.id AND t.team_id = s.team_id AND t.stat_key = %s
             WHERE m.kickoff_at IS NOT NULL AND m.home_team_id IS NOT NULL AND m.away_team_id IS NOT NULL
               AND (CASE WHEN %s THEN m.status = 'finished' ELSE m.status = 'scheduled' AND m.kickoff_at > now() END)
             ORDER BY m.kickoff_at, m.id""",
-        (stat_key, finished),
+        (ML_COMPETITIONS, stat_key, finished),
     )
     return [TeamRow(r[0], r[1], r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6])) for r in cur.fetchall()]
 

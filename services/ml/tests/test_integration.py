@@ -137,6 +137,30 @@ def test_runner_end_to_end(db, monkeypatch):
     assert [o[0] for o in ops] == ["succeeded", "skipped", "succeeded"]
 
 
+def test_runner_uses_only_approved_competitions(db, monkeypatch):
+    ids = load_league(db)
+    # A sample match from another league (finished, with stats) and a scheduled one: neither may be used.
+    with psycopg.connect(db) as c, c.cursor() as cur:
+        cur.execute("INSERT INTO competitions (source_id, region_source_id, name, country) VALUES (4, 206, 'LaLiga', 'Spain') RETURNING id")
+        other = cur.fetchone()[0]
+        cur.execute("""INSERT INTO matches (source_id, competition_id, home_team_id, away_team_id, kickoff_at, status)
+                       VALUES (9001, %s, %s, %s, '2025-09-01T18:00:00Z', 'finished'),
+                              (9002, %s, %s, %s, now() + interval '5 days', 'scheduled') RETURNING id""",
+                    (other, ids[0], ids[1], other, ids[2], ids[3]))
+        played = cur.fetchone()[0]
+        cur.execute("INSERT INTO team_match_stats (match_id, team_id, stat_key, value) VALUES (%s,%s,'cornersTotal',40), (%s,%s,'cornersTotal',40)",
+                    (played, ids[0], played, ids[1]))
+        c.commit()
+    monkeypatch.setenv("DATABASE_URL", db)
+    monkeypatch.setattr(run, "MIN_TRAIN_MATCHES", 60)
+    monkeypatch.setattr(run, "ML_COMPETITIONS", [2])
+    assert run.main(["--market", "team_corners"]) == 0
+    outside = q(db, """SELECT count(*) FROM forecast_history f JOIN matches m ON m.id=f.match_id
+                         JOIN competitions c ON c.id=m.competition_id WHERE c.source_id <> 2""")[0][0]
+    assert outside == 0
+    assert q(db, "SELECT count(*) FROM forecast_history WHERE purpose='live'")[0][0] == 3 * 20
+
+
 def test_runner_records_insufficient_data(db, monkeypatch):
     load_league(db, rounds=3)
     monkeypatch.setenv("DATABASE_URL", db)
