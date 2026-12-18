@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+apps/web/dist
+.local-pg
+.env
+.env.*
+!.env.example
+data/raw
+*.zip
+.git

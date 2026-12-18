@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.local-pg/
+data/raw/*
+!data/raw/.gitkeep
+*.log
+.DS_Store
+*.zip
+backups/
+__pycache__/
+*.pyc
+.pytest_cache/

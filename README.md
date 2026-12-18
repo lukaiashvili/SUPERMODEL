@@ -1,0 +1,119 @@
+# Football Analytics Platform — Premier League 2026/2027
+
+A self-contained platform that collects WhoScored match data, stores it in PostgreSQL,
+validates it, and serves an analytics website. This project is new and fully separate from
+earlier projects: it has no Firebase, no shared credentials and no shared databases.
+
+## Architecture
+
+```
+apps/
+  api/        Fastify REST API (+ serves the built website in production)
+  web/        React + Vite + TypeScript dashboard (custom design system, no UI kit)
+packages/
+  db/         PostgreSQL pool, transaction helper, forward-only SQL migrations
+  importer/   WhoScored capture script, normalizer, store, validator, worker, CLIs
+  analytics/  Count-model framework (Poisson / Negative Binomial baselines, walk-forward evaluation)
+  shared/     Stat labels, status enums, zod query schemas
+scripts/      local-db.mjs (local PostgreSQL for development), inspect-raw.ts
+```
+
+**Why this stack:** a single language (TypeScript) is used from the database to the UI, so one
+person can maintain the whole system. PostgreSQL holds the relational data, and its JSONB columns keep the
+raw source data. Fastify is fast and has good validation hooks. React and Vite give a quick, typed frontend.
+The code is plain SQL with no ORM, so you can read every query that touches the data.
+
+### Data flow
+
+```
+WhoScored match page (normal browser tab)
+   └─ capture script reads the page's own `matchCentreData`
+        └─ POST /api/admin/ingest (Bearer ADMIN_TOKEN)
+             ├─ raw_match_data   (append-only, SHA-256 de-duplicated, never modified)
+             ├─ data_import_jobs (status, attempts, timestamps, record counts, log)
+             └─ normalize → store (one transaction) → validate → data_audit + matches.completeness
+```
+
+**Why the capture happens in a browser.** WhoScored is behind Cloudflare. We tested plain server
+requests and headless Chrome, and both get `403 Attention Required`. The importer does not try to get
+around this. Instead, someone opens the match page in a normal browser and completes any "Verify you
+are human" check. The capture then reads the data the page has already loaded. The old Firebase
+project worked the same way, through browser-driven extraction. It had no standalone scraper script to
+reuse, so the extraction logic was written again and kept independent of any storage.
+
+## Database
+
+The migrations are in `packages/db/migrations` and run in order, each one in a transaction:
+
+| table | purpose |
+|---|---|
+| competitions, seasons, teams, players, referees | entities, `UNIQUE (source, source_id)`. Players are identified by WhoScored ID, never by name |
+| matches | metadata, scores (FT/HT/ET/PK), managers, venue, attendance, `import_status`, `completeness` |
+| raw_match_data | the original payload as JSONB plus page metadata and a SHA-256 hash |
+| team_match_stats / player_match_stats | every stat the source returns (tall format, `by_minute` source breakdown kept), `provenance` = source or derived |
+| stat_definitions | the catalogue of every stat key seen, with label and aggregation rule |
+| match_lineups | starters and bench, shirt number, position, captain, MOTM, sub minutes, minutes played, `played` |
+| match_formations, substitutions | formation periods with slots and positions; who came on for whom |
+| match_events | every event with coordinates, qualifiers (JSONB) and source event ID |
+| shot_events | outcome, body part, situation, big chance, in box, on target, assist, xG (only if the source has it) |
+| data_import_jobs, data_audit | import jobs and logs; validation results per match (collected / unavailable / failed / not processed) |
+| markets, bookmakers, odds_quotes, model_runs, model_predictions | prepared for odds and predictions (settlement rules are kept per market) |
+
+Rules that apply everywhere:
+- A missing value is stored as NULL and is never turned into 0.
+- An unused substitute has `played = false` and has no statistics rows.
+- Values that are derived, such as possession %, saves, cards from events and goals from events, are labelled `derived`. They never overwrite a source key.
+- A re-import replaces a match's child rows inside one transaction, so you never get duplicates or half-written matches.
+
+## Running locally (Windows/macOS/Linux)
+
+Requires Node.js 20+.
+
+```bash
+npm install
+npm run db:local        # starts a local PostgreSQL on 127.0.0.1:5433 and writes .env (leave running)
+npm run migrate
+npm run build           # builds the website
+npm start               # API + website on http://localhost:4000
+npm run worker          # optional: background job worker (retries/backoff)
+npm test                # unit tests for the normalizer
+```
+
+Development with hot reload: run `npm run dev:api` and `npm run dev:web` (http://localhost:5173).
+
+### Importing a match
+
+1. Open **Settings** and enter the `ADMIN_TOKEN`.
+2. On **Data Import**, drag **Capture to Football Analytics** onto your bookmarks bar.
+3. Open a WhoScored match page (`/matches/<id>/live/...`) and click the bookmark.
+
+Other ways to import:
+- `npm run import:file -- capture.json` imports a saved `{payload, meta}` file.
+- `npm run reprocess -- 1983546` rebuilds a match from its stored raw payload, with no source access.
+- Local development only: with `LOCAL_CAPTURE=true`, a loopback-only endpoint `/api/local/capture` and a `/capture-receiver` page are enabled. Browsers can block public pages from calling `localhost`, and these let the capture go through a local page instead. Never set this on Railway.
+
+## Railway deployment
+
+1. Create a new Railway project (new, not an existing one) and add **PostgreSQL**.
+2. Add a service from the GitHub repository. It uses `railway.json`: a Dockerfile build, `npm start` (migrations, then the API and website), and a health check at `/api/health`.
+3. Set these variables on that service:
+   - `DATABASE_URL = ${{Postgres.DATABASE_URL}}`
+   - `ADMIN_TOKEN` = a long random string
+   - `CORS_ORIGINS = https://www.whoscored.com`
+4. Optional: add a second service from the same repository with the config file path `railway.worker.json` (start command `npm run worker`) and the same `DATABASE_URL`.
+5. Generate a public domain for the web service. The bookmarklet on the deployed Data Import page posts captures to that domain.
+6. Turn on backups in Railway's PostgreSQL settings. Raw payloads live in the database, so no other persistent volume is needed.
+
+Migrations run automatically on every deploy. They are forward-only and serialized with an advisory lock.
+
+## Analytics and predictions
+
+`packages/analytics` defines a `CountModel` interface with Poisson and Negative Binomial baselines.
+These are shrunk toward the league mean. A walk-forward evaluator reports MAE, RMSE, Brier score, log loss
+and 80% interval coverage, and it only uses earlier matches for each prediction. GLMs with opponent
+strength, hierarchical models, zero-inflated models and boosting will plug into the same interface. Results
+are research output. They are not evidence of profitability.
+
+## Status
+
+See `docs/STATUS.md`.

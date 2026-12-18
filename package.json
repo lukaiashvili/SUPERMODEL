@@ -1,0 +1,43 @@
+{
+  "name": "football-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Football Analytics Platform — Premier League 2026/2027 (WhoScored -> PostgreSQL)",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:local": "node scripts/local-db.mjs",
+    "migrate": "npm run migrate -w @fa/db",
+    "backup": "npm run backup -w @fa/db --",
+    "dev:api": "npm run dev -w @fa/api",
+    "dev:web": "npm run dev -w @fa/web",
+    "build": "npm run build -w @fa/web",
+    "start": "npm run migrate && npm run start -w @fa/api",
+    "worker": "npm run start -w @fa/importer",
+    "cron": "npm run migrate && tsx apps/api/src/cron.ts",
+    "import:file": "npm run import:file -w @fa/importer --",
+    "report": "npm run report -w @fa/importer",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test packages/importer/test/normalize.test.ts packages/importer/test/rounds.test.ts",
+    "reprocess": "npm run reprocess -w @fa/importer --",
+    "audit": "npm run audit -w @fa/importer --"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "typescript": "^5.7.2"
+  },
+  "allowScripts": {
+    "@embedded-postgres/windows-x64@19.0.0-beta.20": true,
+    "esbuild@0.28.2": true
+  },
+  "dependencies": {
+    "tsx": "^4.23.16"
+  }
+}
