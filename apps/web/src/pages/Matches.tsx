@@ -40,7 +40,11 @@ export default function Matches() {
           {sel('importStatus', 'Import', ['imported', 'partial', 'failed', 'pending'].map((s) => ({ v: s, l: s })))}
           <div className="field"><label>From</label><input type="date" value={params.dateFrom ?? ''} onChange={(e) => set('dateFrom', e.target.value)} /></div>
           <div className="field"><label>To</label><input type="date" value={params.dateTo ?? ''} onChange={(e) => set('dateTo', e.target.value)} /></div>
-          {sel('sort', 'Sort', [{ v: 'kickoff_desc', l: 'Newest first' }, { v: 'kickoff_asc', l: 'Oldest first' }])}
+          <div className="field"><label>Sort</label>
+            <select value={params.sort ?? ''} onChange={(e) => set('sort', e.target.value)}>
+              <option value="">Newest first</option><option value="kickoff_desc">Newest first</option><option value="kickoff_asc">Oldest first</option>
+            </select>
+          </div>
           {sp.size > 0 && <button onClick={() => setSp(new URLSearchParams())}>Reset</button>}
         </div>
         <Panel pad={false}>

@@ -27,15 +27,22 @@ const NAV: [string, string, string, string][] = [
   ['Data', '/settings', 'Settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2m12 0h2M12 4v2m0 12v2'],
 ];
 
+const BRAND_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 20V13M12 20V5M19 20v-9" />
+  </svg>
+);
+
 export default function App() {
   const health = useQuery({ queryKey: ['health'], queryFn: () => api('/api/health'), refetchInterval: 60_000 });
   let group = '';
+  const online = health.isSuccess, offline = health.isError;
   return (
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <div className="brand-mark">FA</div>
-          <div><b>Football Analytics</b><span>Premier League 2026/27</span></div>
+          <div className="brand-mark">{BRAND_ICON}</div>
+          <div><b>Football Analytics</b><span>2026/27 · Match intelligence</span></div>
         </div>
         <nav className="nav">
           {NAV.map(([g, to, label, d]) => (
@@ -45,9 +52,12 @@ export default function App() {
             </div>
           ))}
         </nav>
-        <div style={{ padding: '18px 10px 0', fontSize: 11 }} className="faint">
-          API {health.isSuccess ? <span style={{ color: 'var(--ok)' }}>● online</span> : health.isError ? <span style={{ color: 'var(--bad)' }}>● offline</span> : '…'}
-          {health.data && <div>DB latency {health.data.dbLatencyMs} ms</div>}
+        <div className="side-status">
+          <div className="row">
+            <b>System</b>
+            <span className={`pulse ${online ? '' : offline ? 'off' : 'wait'}`}>{online ? 'API online' : offline ? 'API offline' : 'Checking…'}</span>
+          </div>
+          {health.data && <div className="row"><span>Database latency</span><b>{health.data.dbLatencyMs} ms</b></div>}
         </div>
       </aside>
       <main className="main">
