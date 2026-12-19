@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { TopBar } from '../App.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtNum } from '../components/ui.tsx';
+import Matchup from '../components/Matchup.tsx';
 import { useFilters } from './Matches.tsx';
 
 const MARKETS = [
@@ -12,6 +13,22 @@ const MARKETS = [
 ] as const;
 
 export default function Predictions() {
+  const [tab, setTab] = useState<'matchup' | 'baseline'>('matchup');
+  return (
+    <>
+      <TopBar title="Predictions" crumbs={tab === 'matchup' ? 'Match-specific forecasts, adjusted for the opponent' : 'One team against an average opponent (baseline)'} />
+      <div className="page">
+        <div className="tabs">
+          <button className={tab === 'matchup' ? 'on' : ''} onClick={() => setTab('matchup')}>Matchup</button>
+          <button className={tab === 'baseline' ? 'on' : ''} onClick={() => setTab('baseline')}>Team baseline</button>
+        </div>
+        {tab === 'matchup' ? <Matchup /> : <TeamBaseline />}
+      </div>
+    </>
+  );
+}
+
+function TeamBaseline() {
   const f = useFilters();
   const [teamId, setTeamId] = useState('');
   const [market, setMarket] = useState(0);
@@ -21,8 +38,6 @@ export default function Predictions() {
   const q = useQuery({ queryKey: ['pred', teamId, statKey, line, venue], enabled: !!teamId, queryFn: () => api(`/api/predictions/team${qs({ teamId, statKey, line, venue })}`) });
   return (
     <>
-      <TopBar title="Predictions" crumbs="Count-market modelling framework (stage 1: transparent baselines)" />
-      <div className="page">
         <div className="notice warn">Baseline models only: Poisson and Negative Binomial with shrinkage to the league mean, evaluated walk-forward (each match predicted only from earlier matches). With few imported matches the output is not meaningful. Nothing here is a claim of profitability; bookmaker odds comparison is a later stage (tables already exist).</div>
         <div className="filters">
           <div className="field"><label>Team</label><select value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">Select a team…</option>{(f.data?.teams ?? []).map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
@@ -61,7 +76,6 @@ export default function Predictions() {
             </Panel>
           </>
         )}
-      </div>
     </>
   );
 }

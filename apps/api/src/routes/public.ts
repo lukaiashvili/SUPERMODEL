@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '@fa/db';
 import { matchListQuery, statsQuery, statLabel } from '@fa/shared';
-import { MODELS, moments, walkForward, probOver } from '@fa/analytics';
+import { MODELS, loadMatchupModel, moments, predictMatchup, walkForward, probOver } from '@fa/analytics';
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
@@ -369,6 +369,18 @@ export async function publicRoutes(app: FastifyInstance) {
       team, statKey: q.statKey, label: statLabel(q.statKey), line: q.line, venue: q.venue, observations: obs.length, history: obs, models,
       disclaimer: 'Baseline models only. Minimum sample sizes are not yet reached early in the season; no claim of profitability is made.',
     };
+  });
+
+  // Match-specific forecasts. The fitted model is a file in the repository, so these two routes never touch the database.
+  const matchup = loadMatchupModel();
+  app.get('/predictions/matchup/teams', async () => ({ teams: matchup.teams, matches: matchup.matches, trainedUntil: matchup.trainedUntil, season: matchup.season, competition: matchup.competition }));
+
+  app.get('/predictions/matchup', async (req, reply) => {
+    const team = z.coerce.number().int().positive();
+    const q = z.object({ homeTeamId: team, awayTeamId: team }).parse(req.query);
+    if (q.homeTeamId === q.awayTeamId) return reply.status(400).send({ error: 'Home and away must be different teams' });
+    if (![q.homeTeamId, q.awayTeamId].every((id) => matchup.teams.some((t) => t.id === id))) return reply.status(404).send({ error: 'Team is not in the fitted competition' });
+    return predictMatchup(matchup, q.homeTeamId, q.awayTeamId);
   });
 
   // ---------------------------------------------------------------- settings/info

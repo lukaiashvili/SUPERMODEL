@@ -3,6 +3,8 @@
 // shrinkage toward a league mean) and a chronological walk-forward evaluator. More models
 // (GLMs with opponent strength, hierarchical, boosting) plug into the same CountModel interface.
 
+export { loadMatchupModel, predictMatchup } from './matchup.ts';
+
 export interface Obs { date: string; value: number; isHome?: boolean; opponentId?: number | null }
 
 export interface Prediction { mean: number; pmf: number[]; }

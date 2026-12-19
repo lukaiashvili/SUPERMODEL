@@ -24,7 +24,7 @@
     "import:file": "npm run import:file -w @fa/importer --",
     "report": "npm run report -w @fa/importer",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test packages/importer/test/normalize.test.ts packages/importer/test/rounds.test.ts",
+    "test": "node --import tsx --test packages/importer/test/normalize.test.ts packages/importer/test/rounds.test.ts packages/analytics/test/matchup.test.ts",
     "reprocess": "npm run reprocess -w @fa/importer --",
     "audit": "npm run audit -w @fa/importer --"
   },
