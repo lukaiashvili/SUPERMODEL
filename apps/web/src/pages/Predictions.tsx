@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { TopBar } from '../App.tsx';
@@ -14,7 +15,10 @@ const MARKETS = [
 ] as const;
 
 export default function Predictions() {
-  const [tab, setTab] = useState<'matchup' | 'baseline' | 'markets'>('matchup');
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab');
+  const tab = requested === 'baseline' || requested === 'markets' ? requested : 'matchup';
+  const setTab = (next: typeof tab) => setParams(next === 'matchup' ? {} : { tab: next }, { replace: true });
   const crumb = tab === 'matchup' ? 'Match-specific forecasts, adjusted for the opponent'
     : tab === 'baseline' ? 'One team against an average opponent (baseline)'
     : 'Team betting markets across the five major leagues';
