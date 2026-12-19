@@ -486,6 +486,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   .brand { padding: 0 8px 0 0; }
   .brand span { display: none; }
   .nav { flex-direction: row; flex-wrap: wrap; }
+  .nav a.active::before { display: none; }
   .nav-group { display: none; }
   .side-status { margin: 0 0 0 auto; padding: 6px 10px; flex-direction: row; gap: 10px; }
   .side-status .row { gap: 6px; }
