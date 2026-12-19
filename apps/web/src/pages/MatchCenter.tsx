@@ -19,19 +19,33 @@ export default function MatchCenter() {
   return (
     <>
       <TopBar
-        title={<>{m.home_team} <span className="faint">v</span> {m.away_team}</>}
-        crumbs={<><Link to="/matches">Matches</Link> / {m.competition ?? '—'} {m.season ?? ''} / #{m.source_id}</>}
+        title="Match Center"
+        crumbs={<><Link to="/matches">Matches</Link> / {m.competition ?? '—'} {m.season ?? ''}{m.round ? ` / ${m.round}` : ''} / #{m.source_id}</>}
         right={<span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Status s={m.import_status} /><Completeness v={m.completeness} /></span>}
       />
       <div className="page">
         <section className="panel">
           <div className="scoreboard">
-            <div className="team"><span className="faint" style={{ fontSize: 11, letterSpacing: '.1em' }}>HOME</span><b className="home-c"><Link to={`/teams/${m.home_team_id}`}>{m.home_team}</Link></b><span className="muted">{m.home_manager ?? 'Manager —'}</span></div>
+            <div className="team">
+              <span className="role">HOME</span>
+              <div className="team-id">
+                <span className="team-badge home lg">{abbr(m.home_team)}</span>
+                <b className="home-c"><Link to={`/teams/${m.home_team_id}`}>{m.home_team}</Link></b>
+              </div>
+              <span className="muted" style={{ fontSize: 12 }}>{m.home_manager ?? 'Manager —'}</span>
+            </div>
             <div>
               <div className="score">{m.home_score ?? '–'} <span className="faint">:</span> {m.away_score ?? '–'}</div>
               <div className="ht">{m.ht_home_score !== null ? `HT ${m.ht_home_score}–${m.ht_away_score}` : 'HT —'}{m.elapsed ? ` · ${m.elapsed}` : ''}</div>
             </div>
-            <div className="team away"><span className="faint" style={{ fontSize: 11, letterSpacing: '.1em' }}>AWAY</span><b className="away-c"><Link to={`/teams/${m.away_team_id}`}>{m.away_team}</Link></b><span className="muted">{m.away_manager ?? 'Manager —'}</span></div>
+            <div className="team away">
+              <span className="role">AWAY</span>
+              <div className="team-id">
+                <span className="team-badge away lg">{abbr(m.away_team)}</span>
+                <b className="away-c"><Link to={`/teams/${m.away_team_id}`}>{m.away_team}</Link></b>
+              </div>
+              <span className="muted" style={{ fontSize: 12 }}>{m.away_manager ?? 'Manager —'}</span>
+            </div>
           </div>
           <dl className="meta-grid" style={{ margin: 0 }}>
             <Meta k="Match ID (WhoScored)" v={<span className="mono">{m.source_id}</span>} />
@@ -79,6 +93,12 @@ const Meta = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div><dt>{k}</dt><dd>{v === null || v === undefined || v === '' ? <span className="faint" title="Not provided by the source">not available</span> : v}</dd></div>
 );
 
+function abbr(name: string | null | undefined) {
+  if (!name) return '—';
+  const words = name.trim().split(/\s+/);
+  return (words.length > 1 ? words.map((w) => w[0]).join('') : name.slice(0, 3)).slice(0, 3).toUpperCase();
+}
+
 function formationSummary(d: any) {
   const first = (teamId: number) => d.formations.find((f: any) => f.team_id === teamId)?.formation_name;
   const h = first(d.match.home_team_id), a = first(d.match.away_team_id);
@@ -103,11 +123,35 @@ function Duel({ label, h, a, prov }: { label: string; h: number | null; a: numbe
   );
 }
 
+const PULSE_STATS = ['derived:possessionPct', 'shotsTotal', 'shotsOnTarget', 'derived:bigChances'];
+
 function Overview({ d }: { d: any }) {
   const by = new Map(d.teamStats.map((s: any) => [s.key, s]));
   const keyEvents = d.events.filter((e: any) => e.is_goal || e.card_type || e.type_name === 'SubstitutionOn');
+  const pulse = PULSE_STATS.map((k) => by.get(k)).filter(Boolean) as any[];
   return (
-    <div className="grid g2">
+    <>
+      {pulse.length > 0 && (
+        <div className="mini-stats">
+          {pulse.map((s) => {
+            const h = s.home ?? 0, a = s.away ?? 0, tot = h + a;
+            return (
+              <div className="mini-stat" key={s.key}>
+                <div className="l" style={{ textAlign: 'center' }}>{s.label}{s.provenance === 'derived' && <span className="prov" title="Computed from WhoScored's own data">derived</span>}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 4 }}>
+                  <span className="v home-c">{fmtNum(s.home)}</span>
+                  <span className="v away-c">{fmtNum(s.away)}</span>
+                </div>
+                <div className="duel-bar" style={{ marginTop: 6 }}>
+                  <i style={{ flex: tot ? h / tot : 0.5, background: 'var(--chart-home)' }} />
+                  <i style={{ flex: tot ? a / tot : 0.5, background: 'var(--chart-away)' }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="grid g2">
       <Panel title="Key statistics">
         {KEY_STATS.filter((k) => by.has(k)).map((k) => { const s: any = by.get(k); return <Duel key={k} label={s.label} h={s.home} a={s.away} prov={s.provenance} />; })}
         {!d.teamStats.length && <Empty>No team statistics stored.</Empty>}
@@ -129,7 +173,8 @@ function Overview({ d }: { d: any }) {
           </div>
         )}
       </Panel>
-    </div>
+      </div>
+    </>
   );
 }
 
