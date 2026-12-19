@@ -148,7 +148,7 @@ export default function Dashboard() {
           <StatCard tone={t.failed_matches + t.failed_jobs ? 'bad' : ''} icon={ICONS.alert} label="Failed imports" value={fmtNum(t.failed_matches)} sub={`${fmtNum(t.failed_jobs)} failed jobs · ${fmtNum(t.active_jobs)} active`} />
         </div>
 
-        <div className="grid g2">
+        <div className="grid g2" style={{ alignItems: 'start' }}>
           <Panel title="Season import progress" right={<span className="faint" style={{ fontSize: 11.5 }}>Last import {ago(t.last_successful_import)}{lastDay ? ` · ${lastDay}` : ''}</span>}>
             {d.seasons.length === 0 ? <Empty>No season has been imported yet.</Empty> : (
               <div className="season-list">
@@ -161,11 +161,10 @@ export default function Dashboard() {
                       <div className="pct">{fmtNum(pct, 0)}%</div>
                       <div className="bar"><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
                       <div className="meta">
-                        <span className="ok">Imported <b>{fmtNum(s.imported)}</b> / {s.expected_matches ?? 'unknown'}</span>
+                        <span className="ok">Imported <b>{fmtNum(s.imported)}</b> / {denom ? fmtNum(denom) : '—'}</span>
                         {s.partial > 0 && <span className="warn">Incomplete <b>{s.partial}</b></span>}
                         {s.failed > 0 && <span className="bad">Failed <b>{s.failed}</b></span>}
                         <span>Pending <b>{fmtNum(s.pending)}</b></span>
-                        <span>Known <b>{fmtNum(s.known)}</b></span>
                       </div>
                     </div>
                   );

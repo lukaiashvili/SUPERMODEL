@@ -59,7 +59,7 @@ export default function PlayerDetail() {
             <div className="mini-stat" key={h.label}>
               <div className="l">{h.label}</div>
               <div className="v">{h.entry ? fmtNum(h.entry.total) : fmtNum((s as any)[h.key])}</div>
-              {h.entry && <div className="faint" style={{ fontSize: 11 }}>{fmtNum(h.entry.perMatch)} per match · {h.entry.matches} matches</div>}
+              {h.entry && <div className="faint" style={{ fontSize: 11 }}>{fmtNum(h.entry.perMatch)} per match · {h.entry.matches} {h.entry.matches === 1 ? 'match' : 'matches'}</div>}
             </div>
           ))}
         </div>
@@ -74,8 +74,7 @@ export default function PlayerDetail() {
         <div className="kpis">
           <Kpi label="Appearances" value={s.appearances} sub={`${s.starts} starts · ${s.subApps} from bench`} />
           <Kpi label="Unused sub" value={s.unusedSub} />
-          <Kpi label="Minutes" value={fmtNum(s.minutes)} sub="incl. stoppage time" />
-          <Kpi label="Avg rating" value={fmtNum(s.avgRating)} />
+          <Kpi label="Avg rating" value={fmtNum(s.avgRating)} sub="per appearance" />
           <Kpi label="Positions" value={<span style={{ fontSize: 15 }}>{s.positions.join(', ') || '—'}</span>} />
           <Kpi label="Height / weight" value={<span style={{ fontSize: 15 }}>{d.player.height_cm ?? '—'} cm / {d.player.weight_kg ?? '—'} kg</span>} />
         </div>
