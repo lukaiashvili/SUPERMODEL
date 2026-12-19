@@ -65,22 +65,33 @@ export async function storeMatch(client: PoolClient, n: NormalizedMatch, rawId: 
     }
   }
 
+  // Club, age and name on teams/players describe the LATEST match. A match older than one already stored (a past
+  // season, or a reprocessed earlier round) must not turn them back; per-match history lives in match_lineups.
+  const kickoff = n.match.kickoffAt;
+
   // Teams
   const teamIds = new Map<number, number>();
   for (const t of [n.home, n.away]) {
     teamIds.set(t.sourceId, await upsertId(client, `INSERT INTO teams (source, source_id, name, country) VALUES ($1,$2,$3,$4)
-      ON CONFLICT (source, source_id) DO UPDATE SET name = EXCLUDED.name, country = COALESCE(EXCLUDED.country, teams.country), updated_at = now() RETURNING id`,
-      [SOURCE, t.sourceId, t.name, t.country]));
+      ON CONFLICT (source, source_id) DO UPDATE SET name = CASE WHEN EXISTS (SELECT 1 FROM matches lm WHERE (lm.home_team_id = teams.id OR lm.away_team_id = teams.id)
+        AND ($5::timestamptz IS NULL OR lm.kickoff_at > $5::timestamptz)) THEN teams.name ELSE EXCLUDED.name END, country = COALESCE(EXCLUDED.country, teams.country), updated_at = now() RETURNING id`,
+      [SOURCE, t.sourceId, t.name, t.country, kickoff]));
   }
 
   // Players (identified by source id)
   const playerIds = new Map<number, number>();
   for (const l of n.lineups) {
     playerIds.set(l.playerSourceId, await upsertId(client, `INSERT INTO players (source, source_id, name, height_cm, weight_kg, last_known_age, last_team_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (source, source_id) DO UPDATE SET name = EXCLUDED.name,
-      height_cm = COALESCE(EXCLUDED.height_cm, players.height_cm), weight_kg = COALESCE(EXCLUDED.weight_kg, players.weight_kg),
-      last_known_age = COALESCE(EXCLUDED.last_known_age, players.last_known_age), last_team_id = EXCLUDED.last_team_id, updated_at = now() RETURNING id`,
-      [SOURCE, l.playerSourceId, l.name, l.heightCm, l.weightKg, l.age, teamIds.get(l.teamSourceId)]));
+      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (source, source_id) DO UPDATE SET
+      (name, height_cm, weight_kg, last_known_age, last_team_id, updated_at) = (
+        SELECT CASE WHEN x.newer THEN players.name ELSE EXCLUDED.name END,
+          CASE WHEN x.newer THEN COALESCE(players.height_cm, EXCLUDED.height_cm) ELSE COALESCE(EXCLUDED.height_cm, players.height_cm) END,
+          CASE WHEN x.newer THEN COALESCE(players.weight_kg, EXCLUDED.weight_kg) ELSE COALESCE(EXCLUDED.weight_kg, players.weight_kg) END,
+          CASE WHEN x.newer THEN COALESCE(players.last_known_age, EXCLUDED.last_known_age) ELSE COALESCE(EXCLUDED.last_known_age, players.last_known_age) END,
+          CASE WHEN x.newer THEN COALESCE(players.last_team_id, EXCLUDED.last_team_id) ELSE EXCLUDED.last_team_id END, now()
+        FROM (SELECT EXISTS (SELECT 1 FROM match_lineups ll JOIN matches lm ON lm.id = ll.match_id WHERE ll.player_id = players.id AND ($8::timestamptz IS NULL OR lm.kickoff_at > $8::timestamptz)) AS newer) x)
+      RETURNING id`,
+      [SOURCE, l.playerSourceId, l.name, l.heightCm, l.weightKg, l.age, teamIds.get(l.teamSourceId), kickoff]));
   }
   counts.players = playerIds.size;
   const pid = (s: number | null) => (s === null ? null : playerIds.get(s) ?? null);

@@ -117,16 +117,25 @@ export async function auditMatch(db: Pool | PoolClient, sourceMatchId: number, o
 
     const teamRows = await q('teams of this match', `SELECT id, source_id, name, country FROM teams WHERE id IN ($1, $2)`, [m.home_team_id, m.away_team_id]);
     const teamBySrc = new Map(teamRows.map((t) => [Number(t.source_id), Number(t.id)]));
-    const playerRows = (await client.query(`SELECT p.id, p.source_id, p.name, l.* FROM match_lineups l JOIN players p ON p.id = l.player_id WHERE l.match_id = $1`, [matchId])).rows as Row[];
+    const playerRows = (await client.query(`SELECT p.id, p.source_id, p.name, l.*,
+      EXISTS (SELECT 1 FROM match_lineups ll JOIN matches lm ON lm.id = ll.match_id WHERE ll.player_id = p.id AND lm.kickoff_at > $2) AS has_newer FROM match_lineups l JOIN players p ON p.id = l.player_id WHERE l.match_id = $1`, [matchId, m.kickoff_at])).rows as Row[];
     const playerBySrc = new Map(playerRows.map((p) => [Number(p.source_id), p]));
     const srcOfPlayer = new Map(playerRows.map((p) => [Number(p.player_id), Number(p.source_id)]));
+    const storedName = (teamSourceId: number) => teamRows.find((r) => Number(r.source_id) === teamSourceId)?.name;
     const srcOfTeam = new Map(teamRows.map((t) => [Number(t.id), Number(t.source_id)]));
 
     // 3a. match header
     const header: { field: string; source: unknown; stored: unknown; ok: boolean }[] = [];
     const h = (field: string, source: unknown, stored: unknown, eq = same(source, stored)) => header.push({ field, source: source ?? null, stored: stored ?? null, ok: eq });
-    h('home team', mc.home?.name, m.home_team);
-    h('away team', mc.away?.name, m.away_team);
+    // teams.name / players.name hold the name of the LATEST match; an older match may carry an earlier spelling (same source id).
+    const renamed: unknown[] = [];
+    const [hl] = (await client.query(`SELECT EXISTS (SELECT 1 FROM matches x WHERE (x.home_team_id = $1 OR x.away_team_id = $1) AND x.kickoff_at > $3) AS home,
+      EXISTS (SELECT 1 FROM matches x WHERE (x.home_team_id = $2 OR x.away_team_id = $2) AND x.kickoff_at > $3) AS away`, [m.home_team_id, m.away_team_id, m.kickoff_at])).rows;
+    for (const [side, src, stored] of [['home', mc.home?.name, m.home_team], ['away', mc.away?.name, m.away_team]] as const) {
+      const older = hl[side] && !same(src, stored);
+      if (older) renamed.push({ team: src, storedAs: stored });
+      h(`${side} team`, src, stored, older || same(src, stored));
+    }
     h('ftScore', mc.ftScore, `${m.home_score} : ${m.away_score}`, String(mc.ftScore ?? '').replace(/\s/g, '') === `${m.home_score}:${m.away_score}`);
     h('htScore', mc.htScore, `${m.ht_home_score} : ${m.ht_away_score}`, String(mc.htScore ?? '').replace(/\s/g, '') === `${m.ht_home_score}:${m.ht_away_score}`);
     h('startTime (UK local)', mc.startTime, m.source_start_time);
@@ -187,8 +196,10 @@ export async function auditMatch(db: Pool | PoolClient, sourceMatchId: number, o
         ['subbedInExpandedMinute', p.subbedInExpandedMinute, r.subbed_in_minute], ['age', p.age, r.age], ['height', p.height, r.height_cm], ['weight', p.weight, r.weight_kg],
       ];
       if (p.subbedOutExpandedMinute != null) cmp.push(['subbedOutExpandedMinute', p.subbedOutExpandedMinute, r.subbed_out_minute]);
+      if (r.has_newer && !same(p.name, r.name)) { renamed.push({ playerId: p.playerId, name: p.name, storedAs: r.name }); cmp.shift(); }
       for (const [f, a, b] of cmp) if (!same(a, b)) lineupDiffs.push({ player: p.name, field: f, source: a ?? null, stored: b ?? null });
     }
+    if (renamed.length) findings.push({ area: 'lineups', severity: 'info', message: `${renamed.length} names were spelled differently in this older match (same source id; the newest name is kept)`, examples: renamed });
     if (missingPlayers.length) findings.push({ area: 'lineups', severity: 'error', message: `${missingPlayers.length} source players not stored`, examples: missingPlayers });
     if (lineupDiffs.length) findings.push({ area: 'lineups', severity: 'error', message: `${lineupDiffs.length} lineup field differences`, examples: lineupDiffs.slice(0, 15) });
     if (playerRows.length !== srcPlayers.length) findings.push({ area: 'lineups', severity: 'error', message: `source lists ${srcPlayers.length} players, database has ${playerRows.length} lineup rows` });
@@ -279,8 +290,8 @@ export async function auditMatch(db: Pool | PoolClient, sourceMatchId: number, o
       sourceShotsTotal: aggregateStat('shotsTotal', t.stats?.shotsTotal).value,
       sourceShotsOnTarget: aggregateStat('shotsOnTarget', t.stats?.shotsOnTarget).value,
       sourceIsShotEvents: srcShots.filter((e) => e.teamId === t.teamId).length,
-      storedShotRows: shots.filter((s) => s.team === t.name).length,
-      storedOnTarget: shots.filter((s) => s.team === t.name && s.is_on_target).length,
+      storedShotRows: shots.filter((s) => s.team === storedName(t.teamId)).length,
+      storedOnTarget: shots.filter((s) => s.team === storedName(t.teamId) && s.is_on_target).length,
       sourceShotTypes: Object.fromEntries(Object.entries(srcShots.filter((e) => e.teamId === t.teamId).reduce((a, e) => ({ ...a, [e.type.displayName]: (a[e.type.displayName] ?? 0) + 1 }), {} as Record<string, number>))),
     }));
     for (const s of shotTotals) {
