@@ -20,7 +20,7 @@ const PLANNED = ['Eredivisie', 'Primeira Liga'];
 async function leagueCalendars(model: MatchupModel) {
   const rows = (await getPool().query(`SELECT region_source_id || '/' || tournament_source_id AS key, count(*)::int AS fixtures,
       count(*) FILTER (WHERE start_time_utc > now())::int AS upcoming, max(updated_at) AS checked
-    FROM season_fixtures WHERE source = 'whoscored' AND season_name = $1 GROUP BY 1`, [model.season])).rows;
+    FROM season_fixtures WHERE source = 'whoscored' GROUP BY 1`)).rows;
   const leagues = Object.entries(KNOWN_COMPETITIONS).map(([key, { name }]) => {
     const r = rows.find((x) => x.key === key);
     return { league: name, fixtures: r?.fixtures ?? 0, upcoming: r?.upcoming ?? 0, checkedAt: r?.checked?.toISOString() ?? null };
@@ -49,7 +49,7 @@ export async function archiveMatchup(model: MatchupModel = loadMatchupModel()) {
                           AND (m.status IS DISTINCT FROM 'scheduled' OR m.kickoff_at <= now()))) AS open,
       EXISTS (SELECT 1 FROM matchup_predictions p WHERE p.source = f.source AND p.source_match_id = f.source_match_id AND p.model_sha256 = $1) AS archived
     FROM season_fixtures f
-    JOIN seasons s ON s.stage_source_id = f.stage_source_id AND s.name = $2
+    JOIN seasons s ON s.source_id = f.season_source_id AND s.name = $2
     JOIN competitions c ON c.id = s.competition_id AND c.source = f.source AND c.source_id = f.tournament_source_id AND c.name = $3
     JOIN teams h ON h.source = f.source AND h.source_id = f.home_team_source_id
     JOIN teams a ON a.source = f.source AND a.source_id = f.away_team_source_id

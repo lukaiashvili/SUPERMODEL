@@ -25,12 +25,12 @@ const src = (i: number) => 5000 + model.teams[i].id;
 const at = (h: number) => new Date(Date.now() + h * HOUR).toISOString();
 const fx = (id: number, h: number, a: number, hours: number, more = {}) => ({ id, stageId: STAGE, status: 1, startTimeUtc: at(hours), elapsed: '', homeTeamId: src(h), awayTeamId: src(a), ...more });
 const ingest = (matches: object[]) => ingestCalendar({ stageId: STAGE, month: '202612', captureMethod: 'test',
-  payload: { tournaments: [{ tournamentId: 2, regionId: 252, stageId: STAGE, seasonId: 1, seasonName: model.season, matches }] } as never });
+  payload: { tournaments: [{ tournamentId: 2, regionId: 252, stageId: STAGE, seasonId: 1, seasonName: 'not relied on', matches }] } as never });
 
 for (const t of model.teams) await db.query('INSERT INTO teams (id, source_id, name) VALUES ($1,$2,$3)', [t.id, 5000 + t.id, t.name]);
 await refused('an empty calendar is an error, not a quiet success', /No Premier League/, () => archiveMatchup());
 const comp = (await db.query(`INSERT INTO competitions (source_id, region_source_id, name) VALUES (2, 252, $1) RETURNING id`, [model.competition])).rows[0].id;
-await db.query('INSERT INTO seasons (competition_id, name, source_id, stage_source_id) VALUES ($1,$2,1,$3)', [comp, model.season, STAGE]);
+await db.query('INSERT INTO seasons (competition_id, name, source_id, stage_source_id) VALUES ($1,$2,1,NULL)', [comp, model.season]); // as in Production: seasons has no stage id
 await ingest([
   fx(1, 0, 1, 24), fx(2, 2, 3, 24 * 120),                         // open: tomorrow and in four months
   fx(3, 4, 5, -1), fx(4, 6, 7, 24, { elapsed: 'Post' }),          // started (calendar not refreshed), postponed
