@@ -1,0 +1,36 @@
+# Tests every pull request on a throw-away database inside the runner. It has no secrets, cannot reach Production and deploys nothing.
+name: Tests
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: fa_ci_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/fa_ci_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts && npm rebuild esbuild
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run migrate
+      - name: Prediction archive
+        run: node --import tsx apps/api/scripts/matchup-archive-test.mts
+      - name: Backup and restore
+        run: |
+          npm run backup -- backup "$RUNNER_TEMP/backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/backup/*
