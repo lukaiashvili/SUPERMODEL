@@ -114,6 +114,13 @@ and 80% interval coverage, and it only uses earlier matches for each prediction.
 strength, hierarchical models, zero-inflated models and boosting will plug into the same interface. Results
 are research output. They are not evidence of profitability.
 
+### Prediction archive
+
+The `matchup-archive` task of the cron service stores the Matchup forecast of every calendar match that has not started, once per
+fitted model, in `matchup_predictions`. `matchup_models` keeps the exact model file behind each one. The database sets the time,
+refuses matches that have started, and blocks changes and duplicates. Kickoffs can move: when you score forecasts, also check
+`predicted_at` against the kickoff of the played match (`matches.kickoff_at`).
+
 ## Status
 
 See `docs/STATUS.md`.
