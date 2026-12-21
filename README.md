@@ -117,9 +117,13 @@ are research output. They are not evidence of profitability.
 ### Prediction archive
 
 The `matchup-archive` task of the cron service stores the Matchup forecast of every calendar match that has not started, once per
-fitted model, in `matchup_predictions`. `matchup_models` keeps the exact model file behind each one. The database sets the time,
-refuses matches that have started, and blocks changes and duplicates. Kickoffs can move: when you score forecasts, also check
-`predicted_at` against the kickoff of the played match (`matches.kickoff_at`).
+fitted model, in `matchup_predictions`. `matchup_models` keeps the exact parameters and code behind each one. The database sets the
+time, refuses matches that have started, and blocks changes and duplicates. Each run lists in `ops_runs.detail` which leagues have a
+calendar and which have none.
+
+- Score only rows of `matchup_predictions_checked` with `pre_match = true`: kickoffs can move after the calendar was read.
+- Deploy fa-cron (`scripts/deploy-cron.ps1`) together with the site whenever the model changes. It is deployed separately, and until
+  then it archives the old model's forecasts.
 
 ## Status
 

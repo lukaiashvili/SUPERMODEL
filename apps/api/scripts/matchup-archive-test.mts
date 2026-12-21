@@ -51,6 +51,9 @@ check('the archived numbers are the ones the site shows', row.expected === shown
 check('time, kickoff and calendar capture are recorded', +row.predicted_at >= started - 1000 && +row.predicted_at <= Date.now() + 1000 && +row.kickoff_at === +row.start_time_utc && row.raw_calendar_id > 0);
 check('the stored model gives the same forecast again', row.version === model.version && JSON.stringify(predictMatchup(JSON.parse(row.params), model.teams[0].id, model.teams[1].id)) === JSON.stringify(predictMatchup(model, model.teams[0].id, model.teams[1].id)));
 
+check('the code behind the model is stored', (await db.query('SELECT code FROM matchup_models')).rows[0].code.includes('export function predictMatchup'));
+check('leagues without a calendar are named', isDeepStrictEqual(one.withoutCalendar, ['LaLiga', 'Serie A', 'Bundesliga', 'Ligue 1', 'Eredivisie', 'Primeira Liga']) && one.calendars[0].fixtures === 6, one.withoutCalendar);
+
 // ---- history stays as it is
 const before = await content();
 const again = await archiveMatchup();
@@ -75,11 +78,15 @@ await insert(1, 0, 1, ', predicted_at', `, '2020-01-01'`);
 check('a forged time is replaced by the database clock', await count(`market = 'x' AND predicted_at > now() - interval '1 minute'`) === 1);
 await refused('duplicate', /duplicate key/, () => insert(1, 0, 1));
 await refused('a model trained past the kickoff', /leakage/, async () => {
-  const params = '{}', sha = (await db.query(`SELECT encode(sha256('{}'), 'hex') AS h`)).rows[0].h;
-  await db.query(`INSERT INTO matchup_models (sha256, version, trained_until, params) VALUES ($1, 'late', $2, $3)`, [sha, at(24 * 365), params]);
+  const params = '{}', sha = (await db.query(`SELECT encode(sha256(E'{}\\n'), 'hex') AS h`)).rows[0].h;
+  await db.query(`INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1, 'late', $2, $3, '')`, [sha, at(24 * 365), params]);
   await db.query(`INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, market, side, model_sha256, model_status, expected, forecast) VALUES (1, ${src(0)}, ${src(1)}, 'y', 'home', $1, 'validated', 1, '{}')`, [sha]);
 });
-await refused('a model stored under a wrong hash', /matchup_models_hash/, () => db.query(`INSERT INTO matchup_models (sha256, version, trained_until, params) VALUES ('abc', 'v', now(), '{}')`));
+await refused('a model stored under a wrong hash', /matchup_models_hash/, () => db.query(`INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ('abc', 'v', now(), '{}', '')`));
+// Calendar not refreshed: the match really kicked off 30 minutes ago, which only the later import shows.
+await db.query(`INSERT INTO matches (source_id, status, kickoff_at) VALUES (4, 'finished', now() - interval '30 minutes')`);
+check('a forecast that turns out to be late is marked, the others are not', (await db.query(`SELECT bool_and(pre_match = (source_match_id <> 4)) AS ok FROM matchup_predictions_checked`)).rows[0].ok);
+check('the row says when the kickoff was last confirmed', (await db.query(`SELECT bool_and(p.calendar_checked_at <= p.predicted_at) AS ok FROM matchup_predictions p`)).rows[0].ok);
 const held = await content();
 for (const t of ['matchup_predictions', 'matchup_models']) {
   await refused(`${t}: UPDATE`, /append-only/, () => db.query(`UPDATE ${t} SET ${t === 'matchup_models' ? "version = 'z'" : 'expected = 0'}`));
