@@ -258,11 +258,11 @@ export async function restore(dir: string, targetUrl: string) {
   const t = await connect(targetUrl);
   try {
     await t.query('BEGIN');
+    // Rows go back exactly as they were: user triggers (append-only and leakage guards, which judge new rows) are
+    // paused while the tables are emptied (some also forbid TRUNCATE) and loaded. Foreign keys are not user triggers and stay enforced.
+    for (const x of manifest.tables) await t.query(`ALTER TABLE ${ident(x.table)} DISABLE TRIGGER USER`);
     // Migrations seed some rows; the backup is the truth, so this fresh target is emptied and loaded from it.
     await t.query(`TRUNCATE ${manifest.tables.map((x) => ident(x.table)).join(', ')} RESTART IDENTITY CASCADE`);
-    // Rows go back exactly as they were: user triggers (append-only and leakage guards, which judge new rows) are
-    // paused during the load. Foreign keys are not user triggers and stay enforced.
-    for (const x of manifest.tables) await t.query(`ALTER TABLE ${ident(x.table)} DISABLE TRIGGER USER`);
     for (const info of manifest.tables) {
       const lines = readline.createInterface({ input: fs.createReadStream(path.join(dir, info.file)).pipe(zlib.createGunzip()), crlfDelay: Infinity });
       let batch: string[] = [], n = 0;

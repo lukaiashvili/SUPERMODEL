@@ -2,6 +2,7 @@
 // ops_runs, and exits. Nothing runs (or costs) between runs.
 //
 //   import-monitor   recover jobs whose lease expired, process due retries, summarize the queue
+//   matchup-archive  store the Matchup forecast of every match that has not started (once per fitted model)
 //   weekly-backup    full backup to the private bucket when the newest verified copy is a week old (keeps 4)
 //
 // Model retraining is added here once the ML service exists; it is not part of this file yet.
@@ -9,6 +10,7 @@ import os from 'node:os';
 import { getPool, closePool } from '@fa/db';
 import { runWeeklyBackup, storeConfigured } from '@fa/db/src/backup-store.ts';
 import { claimNextJob, processJob, recoverExpiredLeases } from '@fa/importer';
+import { archiveMatchup } from './matchup-archive.ts';
 
 const workerId = `cron:${os.hostname()}:${process.pid}`;
 const MAX_JOBS_PER_RUN = Number(process.env.CRON_MAX_JOBS ?? 50);
@@ -29,13 +31,18 @@ async function importMonitor(): Promise<TaskResult> {
   return { status: processed.length || recovered.requeued || recovered.failed ? 'succeeded' : 'skipped', detail: { recovered, processed, queue: Object.fromEntries(q.map((r) => [r.status, r.n])), failedLast7Days: exhausted } };
 }
 
+async function matchupArchive(): Promise<TaskResult> {
+  const r = await archiveMatchup();
+  return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
+}
+
 async function weeklyBackup(): Promise<TaskResult> {
   if (!storeConfigured()) return { status: 'skipped', detail: { reason: 'backup bucket not configured' } };
   const r = await runWeeklyBackup({ force: process.env.CRON_FORCE_BACKUP === '1' });
   return { status: r.status === 'created' ? 'succeeded' : 'skipped', detail: r };
 }
 
-const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'weekly-backup': weeklyBackup };
+const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'weekly-backup': weeklyBackup };
 
 async function run() {
   const only = process.argv[2];

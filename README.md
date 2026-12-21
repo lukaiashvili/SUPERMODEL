@@ -114,6 +114,18 @@ and 80% interval coverage, and it only uses earlier matches for each prediction.
 strength, hierarchical models, zero-inflated models and boosting will plug into the same interface. Results
 are research output. They are not evidence of profitability.
 
+### Prediction archive
+
+The `matchup-archive` task of the cron service stores the Matchup forecast of every calendar match that has not started, once per
+fitted model, in `matchup_predictions`. `matchup_models` keeps the exact parameters and code behind each one. The database sets the
+time, refuses matches that have started, and blocks changes and duplicates. Each run lists in `ops_runs.detail` which leagues have a
+calendar and which have none.
+
+- Score only rows of `matchup_predictions_checked` with `pre_match AND match_finished`. `pre_match` is NULL when the calendar and the
+  imported match disagree about the kickoff and the forecast lies between the two.
+- Deploy fa-cron (`scripts/deploy-cron.ps1`) together with the site whenever the model changes. It is deployed separately, and until
+  then it archives the old model's forecasts.
+
 ## Status
 
 See `docs/STATUS.md`.
