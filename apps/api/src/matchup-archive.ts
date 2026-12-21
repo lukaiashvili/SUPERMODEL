@@ -47,6 +47,8 @@ export async function archiveMatchup(model: MatchupModel = loadMatchupModel()) {
       (f.start_time_utc > now() AND coalesce(f.elapsed, '') = '' AND f.home_score IS NULL AND f.away_score IS NULL
         AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.source = f.source AND m.source_id = f.source_match_id
                           AND (m.status IS DISTINCT FROM 'scheduled' OR m.kickoff_at <= now()))) AS open,
+      (f.start_time_utc > now() AND EXISTS (SELECT 1 FROM matches m WHERE m.source = f.source AND m.source_id = f.source_match_id
+                          AND (m.status IS DISTINCT FROM 'scheduled' OR m.kickoff_at <= now()))) AS conflict,
       EXISTS (SELECT 1 FROM matchup_predictions p WHERE p.source = f.source AND p.source_match_id = f.source_match_id AND p.model_sha256 = $1) AS archived
     FROM season_fixtures f
     JOIN seasons s ON s.source_id = f.season_source_id AND s.name = $2
@@ -87,5 +89,7 @@ export async function archiveMatchup(model: MatchupModel = loadMatchupModel()) {
     }
   }
   if (errors.length) throw new Error(`${errors.length} of ${due.length} matches not archived (${predictions} forecasts were): ${errors.slice(0, 5).join('; ')}`);
-  return { model: model.version, sha256, openFixtures: open.length, newFixtures: due.length, predictions, ...leagues };
+  return { model: model.version, sha256, openFixtures: open.length, newFixtures: due.length, predictions,
+    // Still to come in the calendar, but the imported match says it has started: refused until one of the two is refreshed.
+    kickoffConflicts: fixtures.filter((f) => f.conflict).map((f) => f.source_match_id), ...leagues };
 }

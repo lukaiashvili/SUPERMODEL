@@ -121,7 +121,8 @@ fitted model, in `matchup_predictions`. `matchup_models` keeps the exact paramet
 time, refuses matches that have started, and blocks changes and duplicates. Each run lists in `ops_runs.detail` which leagues have a
 calendar and which have none.
 
-- Score only rows of `matchup_predictions_checked` with `pre_match = true`: kickoffs can move after the calendar was read.
+- Score only rows of `matchup_predictions_checked` with `pre_match AND match_finished`. `pre_match` is NULL when the calendar and the
+  imported match disagree about the kickoff and the forecast lies between the two.
 - Deploy fa-cron (`scripts/deploy-cron.ps1`) together with the site whenever the model changes. It is deployed separately, and until
   then it archives the old model's forecasts.
 

@@ -8,7 +8,7 @@ CREATE TABLE matchup_models (
   sha256         TEXT PRIMARY KEY,
   version        TEXT NOT NULL,
   trained_until  TIMESTAMPTZ NOT NULL,          -- latest kickoff the model has seen
-  params         JSON NOT NULL,                 -- matchup-model.json
+  params         JSON NOT NULL,                 -- matchup-model.json, with the list of training matches
   code           TEXT NOT NULL,                 -- packages/analytics/src/matchup.ts and index.ts
   archived_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT matchup_models_hash CHECK (sha256 = encode(sha256(convert_to(params::text || E'\n' || code, 'UTF8')), 'hex'))
@@ -69,11 +69,15 @@ CREATE TRIGGER matchup_predictions_no_truncate BEFORE TRUNCATE ON matchup_predic
 CREATE TRIGGER matchup_models_immutable BEFORE UPDATE OR DELETE ON matchup_models FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER matchup_models_no_truncate BEFORE TRUNCATE ON matchup_models FOR EACH STATEMENT EXECUTE FUNCTION forbid_change();
 
--- Use this view to score forecasts. A kickoff can move after the calendar was read, so it judges every forecast again by the latest
--- known kickoff: the played match once it is imported, the calendar until then. A forecast with pre_match = false must not be scored.
+-- Use this view to score forecasts. After the forecast, a kickoff can change in the calendar, in the imported match, or in both, and no
+-- timestamp proves which one is newer. So neither overrides the other:
+--   pre_match = true   made before every kickoff we know of; false = made after all of them
+--   pre_match = NULL   the two disagree and the forecast lies between them: do not score it until one is refreshed
+-- Score only rows with pre_match AND match_finished: until the match is imported, its real kickoff is not confirmed.
 CREATE VIEW matchup_predictions_checked AS
-SELECT p.*, k.latest_kickoff_at, p.predicted_at < k.latest_kickoff_at AS pre_match
+SELECT p.*, f.start_time_utc AS calendar_kickoff_at, m.kickoff_at AS match_kickoff_at, coalesce(m.status = 'finished', false) AS match_finished,
+  CASE WHEN p.predicted_at < least(f.start_time_utc, m.kickoff_at) THEN true        -- least/greatest skip a missing match
+       WHEN p.predicted_at >= greatest(f.start_time_utc, m.kickoff_at) THEN false END AS pre_match
 FROM matchup_predictions p
 JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id
-LEFT JOIN matches m ON m.source = p.source AND m.source_id = p.source_match_id
-CROSS JOIN LATERAL (SELECT coalesce(m.kickoff_at, f.start_time_utc) AS latest_kickoff_at) k;
+LEFT JOIN matches m ON m.source = p.source AND m.source_id = p.source_match_id;

@@ -19,6 +19,8 @@ export interface MatchupMetric {
 }
 export interface MatchupModel {
   version: string; season: string; competition: string; matches: number; trainedUntil: string; testMatches: number;
+  /** WhoScored match id -> SHA-256 of the raw payload the training data came from. For audits; forecasts do not use it. */
+  trainingMatches: Record<string, string>;
   teams: { id: number; name: string; matches: number }[]; metrics: MatchupMetric[];
 }
 

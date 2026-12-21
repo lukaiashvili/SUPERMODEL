@@ -59,6 +59,12 @@ test('every fixture gives coherent forecasts, and no numbers for unavailable one
   assert.equal(fixtures, 380);
 });
 
+test('the model names every match it was trained on', () => {
+  const t = Object.entries(model.trainingMatches);
+  assert.equal(t.length, model.matches);
+  assert.ok(t.every(([id, sha]) => /^\d+$/.test(id) && /^[0-9a-f]{64}$/.test(sha)));
+});
+
 test('the same team twice, or an unknown team, is refused', () => {
   const id = model.teams[0].id;
   assert.throws(() => predictMatchup(model, id, id), /different/);

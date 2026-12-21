@@ -65,7 +65,9 @@ def team_sql() -> str:
         cols.append(f"(SELECT t.value FROM team_match_stats t WHERE t.match_id = m.id AND t.team_id = s.team_id AND t.stat_key = '{st.source}') AS v_{st.key}")
         if st.events:
             cols.append(f"{st.events} AS e_{st.key}")
-    return f"""SELECT m.id AS match_id, m.kickoff_at, m.round, m.referee_id, s.team_id, s.opp_id, s.is_home::int AS is_home,
+    return f"""SELECT m.id AS match_id, m.source_id,
+  (SELECT r.payload_sha256 FROM raw_match_data r WHERE r.source = m.source AND r.source_match_id = m.source_id ORDER BY r.captured_at DESC, r.id DESC LIMIT 1) AS payload_sha256,
+  m.kickoff_at, m.round, m.referee_id, s.team_id, s.opp_id, s.is_home::int AS is_home,
   {', '.join(cols)}
 FROM matches m
 JOIN competitions c ON c.id = m.competition_id AND c.source = 'whoscored' AND c.source_id = {EPL}

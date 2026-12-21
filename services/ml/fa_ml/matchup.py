@@ -437,7 +437,10 @@ def export(rows, teams, report, results) -> dict:
     ids = sorted({r["team_id"] for r in rows})
     last = max(r["kickoff_at"] for r in rows)
     out = {"version": "matchup-1", "season": "2026/2027", "competition": "Premier League", "matches": len({r["match_id"] for r in rows}),
-           "trainedUntil": last.isoformat(), "testMatches": next(iter(report.values()))["team"]["methods"]["matchup"]["n"] // 2,
+           "trainedUntil": last.isoformat(),
+           # WhoScored match id -> hash of the raw payload (raw_match_data) each training match was read from
+           "trainingMatches": {str(k): h for k, h in sorted({int(r["source_id"]): r["payload_sha256"] for r in rows}.items())},
+           "testMatches": next(iter(report.values()))["team"]["methods"]["matchup"]["n"] // 2,
            "teams": [{"id": t, "name": teams[t], "matches": sum(r["team_id"] == t for r in rows)} for t in ids], "metrics": []}
     out["teams"].sort(key=lambda t: t["name"])
 

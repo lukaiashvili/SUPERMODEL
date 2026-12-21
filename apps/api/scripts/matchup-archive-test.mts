@@ -83,9 +83,32 @@ await refused('a model trained past the kickoff', /leakage/, async () => {
   await db.query(`INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, market, side, model_sha256, model_status, expected, forecast) VALUES (1, ${src(0)}, ${src(1)}, 'y', 'home', $1, 'validated', 1, '{}')`, [sha]);
 });
 await refused('a model stored under a wrong hash', /matchup_models_hash/, () => db.query(`INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ('abc', 'v', now(), '{}', '')`));
-// Calendar not refreshed: the match really kicked off 30 minutes ago, which only the later import shows.
-await db.query(`INSERT INTO matches (source_id, status, kickoff_at) VALUES (4, 'finished', now() - interval '30 minutes')`);
-check('a forecast that turns out to be late is marked, the others are not', (await db.query(`SELECT bool_and(pre_match = (source_match_id <> 4)) AS ok FROM matchup_predictions_checked`)).rows[0].ok);
+// ---- a kickoff that changes after the forecast, with either source being the outdated one
+const cases: [string, number, number | null, boolean | null][] = [ // hours from the forecast: calendar, imported match, expected
+  ['no imported match, calendar ahead', 48, null, true],
+  ['no imported match, calendar moved to before the forecast', -1, null, false],
+  ['moved later, both still ahead, match outdated', 72, 24, true],
+  ['moved later, both still ahead, calendar outdated', 24, 72, true],
+  ['moved later across the forecast, match outdated', 48, -1, null],
+  ['moved later across the forecast, calendar outdated', -1, 48, null],
+  ['moved earlier, both still ahead, match outdated', 24, 72, true],
+  ['moved earlier, both still ahead, calendar outdated', 72, 24, true],
+  ['moved earlier across the forecast, match outdated', -1, 48, null],
+  ['moved earlier across the forecast, calendar outdated', 48, -1, null],
+  ['both agree the forecast was late', -1, -1, false],
+];
+const T = (await db.query('SELECT max(predicted_at) AS t FROM matchup_predictions WHERE source_match_id = 4')).rows[0].t;
+const verdict = async () => (await db.query('SELECT bool_and(pre_match) AS all_true, bool_or(pre_match) AS any_true, bool_and(pre_match IS NULL) AS unknown FROM matchup_predictions_checked WHERE source_match_id = 4 AND predicted_at <= $1', [T])).rows[0];
+for (const elapsed of ['', 'Post']) for (const updated of ['2026-12-18', '2027-12-18']) for (const [name, cal, match, want] of cases) {
+  await db.query(`DELETE FROM matches WHERE source_id = 4`);
+  await db.query(`UPDATE season_fixtures SET start_time_utc = $1::timestamptz + $2 * interval '1 hour', elapsed = $3, updated_at = $4 WHERE source_match_id = 4`, [T, cal, elapsed, updated]);
+  if (match !== null) await db.query(`INSERT INTO matches (source_id, status, kickoff_at) VALUES (4, 'finished', $1::timestamptz + $2 * interval '1 hour')`, [T, match]);
+  const v = await verdict(), got = v.unknown ? null : v.all_true ? true : v.any_true ? 'mixed' : false;
+  if (got !== want || (elapsed === '' && updated === '2026-12-18')) check(`${name}${elapsed ? ', postponed' : ''}: pre_match ${want}`, got === want);
+}
+await ingest([fx(4, 6, 7, 96)]);
+await db.query(`UPDATE matches SET status = 'scheduled', kickoff_at = now() - interval '1 hour' WHERE source_id = 4`);
+check('a match whose two kickoffs disagree is reported', isDeepStrictEqual((await archiveMatchup()).kickoffConflicts, [5, 4]));
 check('the row says when the kickoff was last confirmed', (await db.query(`SELECT bool_and(p.calendar_checked_at <= p.predicted_at) AS ok FROM matchup_predictions p`)).rows[0].ok);
 const held = await content();
 for (const t of ['matchup_predictions', 'matchup_models']) {
