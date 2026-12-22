@@ -10,6 +10,7 @@ import { publicRoutes } from './routes/public.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { captureRoutes } from './routes/capture.ts';
 import { backupDownloadRoutes } from './routes/backups.ts';
+import { vortexRoutes } from './routes/vortex.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = Fastify({
@@ -89,6 +90,7 @@ if (process.env.LOCAL_CAPTURE === 'true') {
 }
 
 await app.register(publicRoutes, { prefix: '/api' });
+await app.register(vortexRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(captureRoutes, { prefix: '/api' });
 await app.register(backupDownloadRoutes, { prefix: '/api' });

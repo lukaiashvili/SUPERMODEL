@@ -458,6 +458,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .mu-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin: 3px 0 8px; }
 .mu-note { margin: 6px 0 0; font-size: 12px; }
 
+/* VORTEX */
+.vx-pick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.vx-pick input { accent-color: var(--accent); margin: 0; }
+.vx-models tr.vx-on > td { background: var(--accent-soft); }
+.vx-models .mu-open th { background: transparent; position: static; }
+.vx-id { white-space: normal; word-break: break-all; }
+.vx-go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.vx-by { margin: 0 0 12px; }
+.vx-actual > td { background: var(--panel-2); }
+
 /* ---------------------------------------------------------------- prediction markets */
 .mk-comp { margin-bottom: 16px; }
 .mk-count { font-size: 11.5px; color: var(--muted); }

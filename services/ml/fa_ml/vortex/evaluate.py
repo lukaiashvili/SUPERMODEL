@@ -124,7 +124,7 @@ def walk(args) -> tuple[str, list[Forecast], list[Total], list]:
                 pmf = count_pmf(mu, by_league.get(r["competition_id"], spread))
             by[r["source_match_id"]][r["is_home"]] = Forecast(r["source_match_id"], r["team_id"], r["competition_id"], start, r["is_home"], int(r["shots"]), mu, pmf)
         if n >= MIN_TRAIN:
-            chosen.append([start, key, round(spread, 5), round(rho, 4)])
+            chosen.append([start, key, spread, rho])
             for p in by.values():
                 out += [p[1], p[0]]
                 totals.append(total(p[1], p[0], rho))
@@ -299,7 +299,7 @@ def assess(team, tot, chosen, protocol) -> dict:
         t = only(tot[n], ids)
         alone = [Total(p.match, p.league, p.week, p.y, p.mean, p.independent, p.independent) for p in t]
         rep["total"][n] = {"scores": scores(t), "independent": scores(alone), "correlation_gain": paired(t, alone)} | ({} if n == "B2" else {"vs_B2": paired(t, only(tot["B2"], ids))})
-    rep["chosen_by_week"] = chosen
+    rep["chosen_by_week"] = {n: [[w, k, round(s, 5), round(r, 4)] for w, k, s, r in v] for n, v in chosen.items()}
     return rep
 
 

@@ -1,6 +1,9 @@
 """vortex-team: leakage, data merging, the multi-season path on synthetic seasons, and the scoring rule. No real match is read here."""
+import hashlib
+import json
 import math
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,7 +14,7 @@ from fa_ml import matchup  # noqa: E402
 from fa_ml.models import fit  # noqa: E402
 from fa_ml.vortex import candidates as c  # noqa: E402
 from fa_ml.vortex import evaluate as e  # noqa: E402
-from fa_ml.vortex import features, snapshot  # noqa: E402
+from fa_ml.vortex import features, snapshot, train  # noqa: E402
 from fa_ml.vortex.glm import Hierarchy, decay, fit_glm  # noqa: E402
 
 START = datetime(2026, 8, 17, 12, tzinfo=timezone.utc)
@@ -244,3 +247,44 @@ def test_changed_rules_are_refused(two_leagues):
     p = e.freeze(two_leagues)
     with pytest.raises(ValueError, match="frozen"):
         e.run(two_leagues, p | {"primary": p["primary"][1:]})
+
+
+# ---------------------------------------------------------------- the model runs the site serves
+@pytest.mark.parametrize("name", ["B0", "B1", "C1", "C2D", "C4", "C6", "C7"])
+def test_a_run_forecasts_what_the_walk_forward_test_would(two_leagues, name):
+    """Training on everything before the last week and reading the pair table equals the tested forecast of that week."""
+    ws = features.weeks(two_leagues)
+    before, last = ws[-1]
+    future, when = train.pairs(before)
+    assert when == min(r["kickoff"] for r in last).replace(hour=0) and len(future) == 2 * 2 * 10 * 9
+    whole, both = features.table(two_leagues), [*before, *future]
+    tested = {(f.team, f.home): f for f in e.walk((name, two_leagues, whole))[1] if f.week == when.date().isoformat()}
+    served = {(f.match, f.team): f for f in e.walk((name, both, features.table(both)))[1] if f.match < 0}
+    for r in last:
+        pair = next(p for p in future if (p["team_id"], p["opp_id"], p["is_home"]) == (r["team_id"], r["opp_id"], r["is_home"]))
+        a, b = tested[(r["team_id"], r["is_home"])], served[(pair["source_match_id"], r["team_id"])]
+        assert abs(a.mean / b.mean - 1) < 1e-9 and np.allclose(a.pmf, b.pmf[:len(a.pmf)], atol=1e-10)
+
+
+def test_placeholders_of_the_pair_table_are_never_read(two_leagues, monkeypatch):
+    base = {n: train.train((n, two_leagues, True))[1]["leagues"] for n in ("B1", "C4")}
+    pairs = train.pairs
+    monkeypatch.setattr(train, "pairs", lambda rows: ([p | {"shots": 40.0} for p in pairs(rows)[0]], pairs(rows)[1]))
+    assert {n: train.train((n, two_leagues, True))[1]["leagues"] for n in base} == base
+
+
+def test_the_per_league_run_is_the_final_step_of_matchup_1(two_leagues):
+    got = train.train(("B2", two_leagues, True))[1]["leagues"]["5"]
+    own = [{"match_id": r["source_match_id"], "team_id": r["team_id"], "opp_id": r["opp_id"], "is_home": r["is_home"], "kickoff_at": r["kickoff"], "y_shots": r["shots"]} for r in two_leagues if r["competition_id"] == 5]
+    m = matchup.walk(own, "y_shots", False, e._Line())[2].step(own, "y_shots")["base"]
+    assert got["home"][0][1] == m.mean(got["teams"][0], got["teams"][1], True) and got["away"][0][1] == m.mean(got["teams"][1], got["teams"][0], False)
+
+
+def test_committed_runs_are_named_by_their_content_and_agree_on_the_data():
+    root = Path(__file__).resolve().parents[3] / "packages" / "analytics" / "vortex"
+    files = sorted((root / "runs").glob("*.json"))
+    assert len(files) >= len(train.MODELS)
+    for p in files:
+        run = json.loads(p.read_bytes())
+        assert p.name == f"{run['version']}-{hashlib.sha256(p.read_bytes()).hexdigest()[:12]}.json"
+        assert (root / "snapshots" / f"{run['training']['snapshot'][:16]}.json").exists() and run["role"] != "champion"
