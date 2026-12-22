@@ -328,7 +328,8 @@ def main(argv) -> None:
         print(json.dumps(res, indent=1))
         sys.exit(0 if res["reproduced"] else 1)
     rep, forecasts = run(rows, protocol)
-    blob = pickle.dumps(forecasts)
+    # plain tuples in the field order of Forecast and Total, so the file can be read without this module
+    blob = pickle.dumps({part: {n: [tuple(vars(p).values()) for p in fs] for n, fs in d.items()} for part, d in forecasts.items()})
     rid = hashlib.sha256(blob).hexdigest()
     code = hashlib.sha256(b"".join(p.read_bytes().replace(b"\r", b"") for p in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()
     head = {"status": "Stage 3 comparison on 2026/27 only. Nothing here is a released version.", "forecasts_sha256": rid, "snapshot": protocol["snapshot"]["fingerprint"],

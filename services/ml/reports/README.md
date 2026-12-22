@@ -25,3 +25,12 @@ The Phase B files are not changed. The fitted parameters the API serves are in `
 - Kept: opponent adjustment, stronger shrinkage, joint match totals. Not kept (no gain): last 3/5/10 form, separate home/away strengths.
 - The test period had already been used for Phase B, so confirm the VALIDATED labels on matches played after 14 Dec 2026.
 - The six highest pass forecasts in the test were too high on average (642 against 547): read extreme matchups with care.
+
+## VORTEX Stage 3 (`vortex_stage3.json`)
+
+Candidates for `vortex-team` against the method of matchup-1 refitted per league (B2). The rule, the 382 test matches and the snapshot
+fingerprint were committed in `fa_ml/vortex/protocol.json` before any candidate was scored. Usage: header of `fa_ml/vortex/evaluate.py`;
+install `requirements-research.txt`. The snapshot and the forecasts are kept outside the repository.
+
+- No candidate is proven better than B2. The pooled model with partial pooling (C4) has the lowest CRPS, 0.3% below B2 (95% interval -1.2% to +0.6%).
+- The 622-match numbers are additional analysis and decide nothing.
