@@ -1,16 +1,28 @@
 -- 015: a saved VORTEX Player forecast can be deleted, one at a time, under these rules:
 --   before the match starts   any forecast
 --   after the match started   only a TEST forecast; a REAL one stays, so that past results and the model comparison cannot be picked afterwards
--- Every deletion is logged with the forecast's number and the time, in the same transaction. Changing a forecast stays impossible.
+-- Every deletion is logged with the forecast's number, its type and the time, in the same transaction. Changing a forecast stays impossible.
 -- Changes vortex_player_predictions (one new column, its trigger, its view) and adds one table and one function. No other table is touched.
--- Forecasts saved before this migration become REAL, the protected type; nothing else in them changes.
+-- Of the forecasts saved before this migration, exactly the nine that tested the page (numbers 1 to 9) become TEST. Any other one becomes REAL,
+-- the protected type. Nothing else in them changes and none is deleted here.
 -- IF NOT EXISTS / OR REPLACE for the same reason as in 014.
 
--- The type is chosen when the forecast is saved. UPDATE is refused below, so a REAL forecast can never be relabelled TEST.
-ALTER TABLE vortex_player_predictions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'REAL' CONSTRAINT vortex_player_predictions_kind CHECK (kind IN ('REAL', 'TEST'));
+-- The type is chosen when the forecast is saved. UPDATE is refused below, so it can never be changed, in either direction.
+-- The API always names it; the default only protects a row that comes without one, such as from a backup taken before this migration.
+-- The nine are set while the column is made (USING), so the trigger that refuses UPDATE stays on. Only then: a second run changes no type.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'vortex_player_predictions'::regclass AND attname = 'kind' AND NOT attisdropped) THEN
+    ALTER TABLE vortex_player_predictions ADD COLUMN kind TEXT;
+    ALTER TABLE vortex_player_predictions ALTER COLUMN kind TYPE TEXT USING CASE
+      WHEN id BETWEEN 1 AND 9 AND source_match_id IN (1983722, 1994020) AND predicted_at < '2026-12-22 14:16:00+00' THEN 'TEST' ELSE 'REAL' END;
+    ALTER TABLE vortex_player_predictions ALTER COLUMN kind SET DEFAULT 'REAL', ALTER COLUMN kind SET NOT NULL,
+      ADD CONSTRAINT vortex_player_predictions_kind CHECK (kind IN ('REAL', 'TEST'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS vortex_player_prediction_deletions (
   prediction_id  BIGINT PRIMARY KEY,            -- numbers come from a sequence and are never given twice
+  kind           TEXT NOT NULL CHECK (kind IN ('REAL', 'TEST')),
   deleted_at     TIMESTAMPTZ NOT NULL
 );
 CREATE OR REPLACE TRIGGER vortex_player_prediction_deletions_immutable BEFORE UPDATE OR DELETE ON vortex_player_prediction_deletions FOR EACH ROW EXECUTE FUNCTION forbid_change();
@@ -30,7 +42,7 @@ BEGIN
      OR EXISTS (SELECT 1 FROM matches m WHERE m.source = OLD.source AND m.source_id = OLD.source_match_id AND (m.status IS DISTINCT FROM 'scheduled' OR m.kickoff_at <= at))) THEN
     RAISE EXCEPTION 'forecast % is REAL and its match has started (kickoff %), so it is protected', OLD.id, f.start_time_utc;
   END IF;
-  INSERT INTO vortex_player_prediction_deletions (prediction_id, deleted_at) VALUES (OLD.id, at);
+  INSERT INTO vortex_player_prediction_deletions (prediction_id, kind, deleted_at) VALUES (OLD.id, OLD.kind, at);
   RETURN OLD;
 END $$;
 

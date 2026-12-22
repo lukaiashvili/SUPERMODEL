@@ -15,8 +15,8 @@ const lineup = z.object({
 }).strict();
 // Both runs must be named: there is no default.
 const request = z.object({ sourceMatchId: id, runId, teamRunId: runId, lineups: z.object({ home: lineup, away: lineup }).strict() }).strict();
-// Left out, the type is REAL: the protected one.
-const saving = request.extend({ kind: z.enum(['REAL', 'TEST']).default('REAL') });
+// The type is named with every save: there is no default for it either.
+const saving = request.extend({ kind: z.enum(['REAL', 'TEST']) });
 
 export async function vortexPlayerRoutes(app: FastifyInstance) {
   app.get('/vortex-player/models', async () => availablePlayerRuns());
