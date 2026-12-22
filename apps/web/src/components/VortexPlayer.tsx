@@ -137,7 +137,7 @@ const toLineup = (d: Draft) => ({ formation: d.formation, starters: d.places.map
 
 function Predict({ models }: { models: any }) {
   const client = useQueryClient();
-  const [league, setLeague] = useState(''), [match, setMatch] = useState(''), [run, setRun] = useState(''), [team, setTeam] = useState(''), [line, setLine] = useState(1.5);
+  const [league, setLeague] = useState(''), [match, setMatch] = useState(''), [run, setRun] = useState(''), [team, setTeam] = useState(''), [line, setLine] = useState(1.5), [kind, setKind] = useState('');
   const [drafts, setDrafts] = useState<Record<Side, Draft>>({ home: emptyDraft(), away: emptyDraft() });
   const fixtures = useQuery({ queryKey: ['vp-fixtures', league], enabled: !!league, queryFn: () => api(`/api/vortex-player/fixtures${qs({ competitionId: league })}`) });
   const fx = fixtures.data?.fixtures.find((f: any) => String(f.id) === match);
@@ -155,7 +155,7 @@ function Predict({ models }: { models: any }) {
     mutationFn: (b: any) => api('/api/admin/vortex-player/predictions', { method: 'POST', admin: true, body: b }),
     onSuccess: () => { client.invalidateQueries({ queryKey: ['vp-saved'] }); client.invalidateQueries({ queryKey: ['vp-comparison'] }); },
   });
-  const key = JSON.stringify(body);
+  const key = JSON.stringify([body, kind]);
   useEffect(() => save.reset(), [key]);    // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (id: string) => { setMatch(id); setDrafts({ home: emptyDraft(), away: emptyDraft() }); };
   const ids = (s: Side) => new Set(drafts[s].places.flatMap((p) => (p.player ? [p.player.playerId] : [])));
@@ -183,12 +183,13 @@ function Predict({ models }: { models: any }) {
       </Panel>
       <Panel title="4. Prediction" right={<LinePick line={line} onChange={setLine} />}>
         <div className="vx-go">
-          <button className="primary" disabled={!now || save.isPending || !getToken()} onClick={() => save.mutate(body)}>{save.isPending ? 'Saving…' : 'Save prediction'}</button>
+          <div className="field"><label htmlFor="vp-kind">Save as</label><select id="vp-kind" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Select type…</option><option value="REAL">REAL: protected after kickoff</option><option value="TEST">TEST: can always be deleted</option></select></div>
+          <button className="primary" disabled={!now || !kind || save.isPending || !getToken()} onClick={() => save.mutate({ ...body, kind })}>{save.isPending ? 'Saving…' : 'Save prediction'}</button>
           <span className="muted">{missing.length ? `Select ${missing.join(', ')}.` : !getToken() ? <>The forecast below is not saved. Saving needs the admin token. Enter it in <Link className="link" to="/settings">Settings</Link>.</>
-            : 'The forecast follows every change above. Saving stores it with both line-ups before kickoff; it cannot be changed afterwards.'}</span>
+            : !kind ? 'Select REAL or TEST to save. The type cannot be changed later.' : 'The forecast follows every change above. Saving stores it with both line-ups and its type before kickoff; it cannot be changed afterwards.'}</span>
         </div>
         {save.error && <div style={{ marginTop: 12 }}><ErrorBox error={save.error} /></div>}
-        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as prediction ${save.data.id} on ${fmtDate(save.data.prediction.predictedAt)}.` : `This exact prediction was already saved as number ${save.data.id}. Nothing new was stored.`}</div>}
+        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id} on ${fmtDate(save.data.prediction.predictedAt)}.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.`}</div>}
         {body && q.error && <div style={{ marginTop: 12 }}><ErrorBox error={q.error} /></div>}
         {body && !q.error && !now && <Loading />}
         {now && (
@@ -209,15 +210,16 @@ function DeleteDialog({ p, onClose, onDeleted }: { p: any; onClose: () => void; 
   const box = useRef<HTMLDialogElement>(null), client = useQueryClient();
   const del = useMutation({
     mutationFn: () => api(`/api/admin/vortex-player/predictions/${p.id}`, { method: 'DELETE', admin: true }),
-    onSuccess: () => { client.invalidateQueries({ queryKey: ['vp-saved'] }); client.invalidateQueries({ queryKey: ['vp-comparison'] }); onDeleted(p.id); },
+    onSuccess: () => onDeleted(p.id),
+    onSettled: () => { client.invalidateQueries({ queryKey: ['vp-saved'] }); client.invalidateQueries({ queryKey: ['vp-comparison'] }); },
   });
   useEffect(() => { box.current?.showModal(); }, []);
   return (
     <dialog ref={box} className="vp-dialog" aria-labelledby="vp-delete-title" onClose={onClose} onCancel={(e) => { if (del.isPending) e.preventDefault(); }}>
       <h2 id="vp-delete-title">Delete prediction {p.id}?</h2>
-      <p>Only this prediction is deleted, from the database. This cannot be undone.</p>
+      <p>Only this prediction is deleted, from the database. This cannot be undone. Its number and the time are kept in the deletion log.</p>
       <table className="dense"><tbody>
-        <tr><td>Match</td><td><b>{p.home} – {p.away}</b></td></tr><tr><td>Kickoff</td><td>{fmtDate(p.kickoffAt)}</td></tr>
+        <tr><td>Type</td><td>{p.kind}</td></tr><tr><td>Match</td><td><b>{p.home} – {p.away}</b></td></tr><tr><td>Kickoff</td><td>{fmtDate(p.kickoffAt)}</td></tr>
         <tr><td>Models</td><td>{p.model.model} {p.model.name} + {p.teamModel.model} {p.teamModel.name}</td></tr><tr><td>Saved</td><td>{fmtDate(p.predictedAt)}</td></tr>
       </tbody></table>
       {p.status === 'scored' && <p>Its result is known, so deleting it also changes the scores in Compare models.</p>}
@@ -248,15 +250,15 @@ function Saved({ models }: { models: any }) {
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : !q.data.predictions.length ? <Panel><Empty>No saved player predictions yet.</Empty></Panel> : (
         <Panel pad={false}>
           <div className="table-wrap"><table className="dense">
-            <thead><tr><th>No.</th><th>Kickoff</th><th>Match</th><th>Formations</th><th>Player model</th><th>Team model</th><th>Saved</th><th className="n">Players in total</th><th className="n">Team forecast</th><th className="n">Actual</th><th>Status</th><th /><th /></tr></thead>
+            <thead><tr><th>No.</th><th>Type</th><th>Kickoff</th><th>Match</th><th>Formations</th><th>Player model</th><th>Team model</th><th>Saved</th><th className="n">Players in total</th><th className="n">Team forecast</th><th className="n">Actual</th><th>Status</th><th /><th /></tr></thead>
             <tbody>{q.data.predictions.flatMap((p: any) => [
-              <tr key={p.id}><td>{p.id}</td><td>{fmtDate(p.kickoffAt)}</td><td>{p.home} – {p.away}</td><td>{p.lineups.home.formation} / {p.lineups.away.formation}</td>
+              <tr key={p.id} data-prediction={p.id}><td>{p.id}</td><td><span className="prov" style={{ margin: 0 }}>{p.kind}</span></td><td>{fmtDate(p.kickoffAt)}</td><td>{p.home} – {p.away}</td><td>{p.lineups.home.formation} / {p.lineups.away.formation}</td>
                 <td title={p.model.runId}><b>{p.model.model}</b> {p.model.name}{!p.model.available && <span className="prov">retired</span>}</td><td title={p.teamModel.runId}><b>{p.teamModel.model}</b> {p.teamModel.name}</td><td>{fmtDate(p.predictedAt)}</td>
                 <td className="n">{SIDES.map((s) => p.forecast[s].total.toFixed(1)).join(' / ')}</td><td className="n">{SIDES.map((s) => p.forecast[s].team.expected.toFixed(1)).join(' / ')}</td><td className="n">{p.actualTeam ? SIDES.map((s) => p.actualTeam[s]).join(' / ') : '—'}</td>
                 <td><span className={`chip ${STATUS[p.status][0]}`}>{STATUS[p.status][1]}</span></td>
                 <td><button className="mu-toggle" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? '▾' : '▸'} Players</button></td>
-                <td><button className="vp-delete" aria-label={`Delete prediction ${p.id}`} disabled={!admin} title={admin ? undefined : 'Needs the admin token'} onClick={() => { setDeleted(null); setAsking(p); }}>Delete</button></td></tr>,
-              open === p.id && <tr key={`${p.id}-d`} className="mu-open"><td colSpan={13}><div className="mu-detail">
+                <td><button className="vp-delete" aria-label={`Delete prediction ${p.id}`} disabled={!admin || !p.deletable} title={!p.deletable ? 'Protected: a REAL prediction whose match has started' : admin ? undefined : 'Needs the admin token'} onClick={() => { setDeleted(null); setAsking(p); }}>Delete</button></td></tr>,
+              open === p.id && <tr key={`${p.id}-d`} className="mu-open"><td colSpan={14}><div className="mu-detail">
                 <p className="vx-by" style={{ margin: 0 }}><span className="mono">{p.model.version}</span> run <span className="mono">{short(p.model.runId)}</span> · <span className="mono">{p.teamModel.version}</span> run <span className="mono">{short(p.teamModel.runId)}</span> · line-ups <span className="mono">{short(p.lineupsSha256)}</span></p>
                 <Forecast f={p.forecast} home={p.home} away={p.away} line={line} actual={p.actual} actualTeam={p.actualTeam} /></div></td></tr>,
             ])}</tbody>

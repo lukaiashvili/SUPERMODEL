@@ -15,6 +15,8 @@ const lineup = z.object({
 }).strict();
 // Both runs must be named: there is no default.
 const request = z.object({ sourceMatchId: id, runId, teamRunId: runId, lineups: z.object({ home: lineup, away: lineup }).strict() }).strict();
+// Left out, the type is REAL: the protected one.
+const saving = request.extend({ kind: z.enum(['REAL', 'TEST']).default('REAL') });
 
 export async function vortexPlayerRoutes(app: FastifyInstance) {
   app.get('/vortex-player/models', async () => availablePlayerRuns());
@@ -33,7 +35,7 @@ export async function vortexPlayerRoutes(app: FastifyInstance) {
 /** Registered inside the admin routes, which check the token. */
 export async function vortexPlayerAdminRoutes(app: FastifyInstance) {
   app.post('/vortex-player/predictions', { bodyLimit: 32 * 1024 }, async (req, reply) => {
-    const r = await savePlayers(request.parse(req.body));
+    const r = await savePlayers(saving.parse(req.body));
     return reply.status(r.created ? 201 : 200).send(r);
   });
   // One prediction per request, named by its number. There is no route for several.
