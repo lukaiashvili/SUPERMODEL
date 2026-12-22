@@ -153,6 +153,9 @@ runs: the player run and the VORTEX Team run whose expected team shots are divid
 - Training: `python -m fa_ml.vortex_player.snapshot sql` prints the query, `... snapshot freeze` checks its CSV, `python -m fa_ml.vortex_player.train` writes the runs.
 - `POST /api/vortex-player/forecast` calculates and stores nothing. Saving needs the admin token and writes to `vortex_player_predictions`
   (migration 014), where the database refuses a match that has started, an incomplete line-up and every later change.
+- Every saved prediction is REAL or TEST, chosen when saving and fixed afterwards. `DELETE /api/admin/vortex-player/predictions/:id` deletes one:
+  before kickoff any, after kickoff only a TEST one. Migration 015 enforces this and logs number, type and time in `vortex_player_prediction_deletions`.
+- `GET /api/vortex-player/comparison` compares REAL predictions; `kind=TEST` compares only TEST ones. The two are never mixed.
 - Expected minutes come from earlier starts. Roles are notes and are not used. A selected player who did not start is not scored.
 ## Status
 

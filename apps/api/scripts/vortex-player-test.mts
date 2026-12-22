@@ -88,6 +88,7 @@ check('wildcards in a search are plain text', (await call('/vortex-player/player
 // ---- forecast
 const lineup = (s: number, change: Record<number, number> = {}) => ({ formation: '4-3-3', starters: squads[s].slice(0, 11).map((p, slot) => ({ playerId: change[slot] ?? p.id, slot, position: p.p, role: null as string | null })) });
 const ask = (sourceMatchId = 201, run = P3, team = C4, home = lineup(0), away = lineup(1)) => ({ sourceMatchId, runId: run.runId, teamRunId: team.runId, lineups: { home, away } });
+const real = (b: object) => ({ ...b, kind: 'REAL' });
 const forecast = async (b: unknown) => (await call('/vortex-player/forecast', b, null)).body.forecast;
 const base = await forecast(ask()), team = predictVortex(C4.run, 2, T[0], T[1]);
 for (const r of players) {
@@ -102,7 +103,7 @@ const fresh = (await forecast(ask(201, P3, C4, lineup(0, { 9: 999_999_999 })))).
 check('a new signing keeps his place and is marked as unknown', fresh.playerId === 999_999_999 && fresh.history === 'none' && fresh.interval95[1] >= 4, fresh);
 
 // ---- refusals
-const refuse = async (name: string, status: number, why: RegExp, b: unknown, path = '/vortex-player/forecast', token: string | null = TOKEN) => { const r = await call(path, b, token); check(`refused: ${name}`, r.status === status && why.test(r.body.error) && await count() === 0, r); };
+const refuse = async (name: string, status: number, why: RegExp, b: unknown, path = '/vortex-player/forecast', token: string | null = TOKEN) => { const r = await call(path, path === SAVE ? real(b as object) : b, token); check(`refused: ${name}`, r.status === status && why.test(r.body.error) && await count() === 0, r); };
 const SAVE = '/admin/vortex-player/predictions';
 await refuse('saving without the token', 401, /Admin token/, ask(), SAVE, null);
 await refuse('ten players', 400, /10 of 11/, ask(201, P3, C4, { ...lineup(0), starters: lineup(0).starters.slice(1) }), SAVE);
@@ -118,31 +119,54 @@ await refuse('a match outside the calendar', 404, /calendar/, ask(999), SAVE);
 // ---- saving
 await call('/admin/vortex/predictions', { sourceMatchId: 201, runId: C4.runId });
 const theirs = await content('matchup_predictions');
-const one = await call(SAVE, ask()), p = one.body.prediction;
+const one = await call(SAVE, real(ask())), p = one.body.prediction;
 check('saved with both line-ups, both models and every distribution', one.status === 201 && one.body.created && isDeepStrictEqual(p.lineups, { home: lineup(0), away: lineup(1) }) && isDeepStrictEqual(p.forecast.home.players, base.home.players) && p.model.runId === P3.runId && p.teamModel.runId === C4.runId && p.status === 'waiting' && p.actual === null, one);
 const reordered = ask(); reordered.lineups.home = { ...reordered.lineups.home, starters: [...reordered.lineups.home.starters].reverse() };
-const again = await call(SAVE, reordered);
+const again = await call(SAVE, real(reordered));
 check('the same line-ups again store nothing, in whatever order they were entered', again.status === 200 && again.body.created === false && String(again.body.id) === String(one.body.id) && await count() === 1, again);
-const twin = await Promise.all([1, 2].map(() => call(SAVE, ask(201, P3, C4, lineup(0, { 9: squads[0][11].id })))));
+const twin = await Promise.all([1, 2].map(() => call(SAVE, real(ask(201, P3, C4, lineup(0, { 9: squads[0][11].id }))))));
 check('two equal requests at the same moment store one; another line-up is another prediction', twin.every((t) => t.status < 300) && twin.filter((t) => t.body.created).length === 1 && await count() === 2);
 const noted = lineup(0); noted.starters[9].role = 'Poacher';
-const role = await call(SAVE, ask(201, P3, C4, noted));
+const role = await call(SAVE, real(ask(201, P3, C4, noted)));
 check('a role is stored and changes no number', role.body.created && role.body.prediction.lineups.home.starters[9].role === 'Poacher' && role.body.prediction.forecast.home.players.every((x: any, i: number) => x.expected === base.home.players[i].expected));
 const insert = (lineups: string, fc = 'forecast') => db.query(`INSERT INTO vortex_player_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, lineups, forecast)
   SELECT source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, ${lineups}, ${fc} FROM vortex_player_predictions ORDER BY id LIMIT 1`).then(() => 'accepted', (e) => (e as Error).message);
 check('the database itself refuses ten players', /11 different starters/.test(await insert(`lineups #- '{home,starters,0}'`)));
 check('the database itself refuses a forecast for another line-up', /not for the selected line-up/.test(await insert(`jsonb_set(lineups, '{home,starters,0,playerId}', '77')`)));
 
+// ---- deleting before kickoff
+const remove = async (id: unknown, token: string | null = TOKEN) => { const r = await fetch(`http://127.0.0.1:${PORT}/api${SAVE}/${id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} }); return { status: r.status, body: (await r.json()) as any }; };
+const rows = async () => new Map((await db.query('SELECT id::text AS id, p::text AS row FROM vortex_player_predictions p')).rows.map((r) => [r.id as string, r.row as string]));
+const log = async () => (await db.query('SELECT prediction_id::text AS id, kind, deleted_at FROM vortex_player_prediction_deletions ORDER BY deleted_at')).rows;
+/** Every other row is still there, byte for byte. */
+const onlyGone = (was: Map<string, string>, now: Map<string, string>, gone: unknown) => was.has(String(gone)) && isDeepStrictEqual(new Map([...was].filter(([id]) => id !== String(gone))), now);
+check('a prediction saved as REAL says so and can still be deleted before kickoff', p.kind === 'REAL' && p.deletable === true, p);
+check('refused: saving without a type or with an invented one', (await call(SAVE, ask())).status === 400 && (await call(SAVE, { ...ask(), kind: 'DEMO' })).status === 400);
+const retyped = await call(SAVE, { ...ask(), kind: 'TEST' });
+check('saving a REAL prediction again as TEST does not change its type', retyped.body.created === false && retyped.body.prediction.kind === 'REAL', retyped);
+const all = await rows(), roleId = role.body.id;
+check('refused: deleting without the token', (await remove(roleId, null)).status === 401 && isDeepStrictEqual(await rows(), all));
+check('refused: deleting something that is not one number', (await Promise.all(['all', '1,2', '0', '-1'].map((x) => remove(x)))).every((r) => r.status === 400) && (await remove(999_999)).status === 404 && isDeepStrictEqual(await rows(), all));
+const race = await Promise.all([remove(roleId), remove(roleId)]), left = await rows();
+check('before kickoff a REAL prediction is deleted once, even when asked twice at the same moment', isDeepStrictEqual(race.map((r) => r.status).sort(), [200, 404]), race);
+check('every other prediction is byte for byte as before', onlyGone(all, left, roleId) && left.size === 2);
+check('the deletion is logged with number, type and time', isDeepStrictEqual((await log()).map((x) => [x.id, x.kind]), [[String(roleId), 'REAL']]) && Math.abs(Date.now() - (await log())[0].deleted_at.getTime()) < 60_000);
+const tried = await call(SAVE, { ...ask(101, P2, C4), kind: 'TEST' });
+check('a TEST prediction is saved as TEST', tried.status === 201 && tried.body.prediction.kind === 'TEST', tried);
+
 // ---- kickoff and result
 for (const [r, t, id] of [[P1, C4, 101], [P3, C4, 101], [P3, C4, 102], [P2, B2, 101], [P3, C4, 103]] as const) {
-  const b = id === 102 ? ask(id, r, t, lineup(1), lineup(0)) : ask(id, r, t), s = await call(SAVE, b);
+  const b = id === 102 ? ask(id, r, t, lineup(1), lineup(0)) : ask(id, r, t), s = await call(SAVE, real(b));
   if (s.status !== 201) check(`save ${id} with ${r.run.model}`, false, s);
 }
+// Saved last and for the pair P3 + C4: if types were mixed, this one would replace the REAL prediction of match 101 in the comparison.
+const decoy = await call(SAVE, { ...ask(101, P3, C4, lineup(0, { 9: squads[0][11].id })), kind: 'TEST' });
+check('a TEST prediction of a pair that also has a REAL one', decoy.status === 201 && decoy.body.prediction.kind === 'TEST', decoy);
 check('all of that happened before kickoff', Date.now() < soon);
 const pair = (r: { runId: string }, t: { runId: string }) => `${r.runId}:${t.runId}`;
 check('no result, no score', (await call(`/vortex-player/comparison?pairs=${pair(P3, C4)}`)).body.commonPlayers === 0);
 await new Promise((r) => setTimeout(r, soon - Date.now() + 1500));
-const late = await call(SAVE, ask(101, P2, C4));
+const late = await call(SAVE, real(ask(101, P2, C4)));
 check('after kickoff nothing can be saved', late.status === 409 && /has started/.test(late.body.error));
 check('the database itself refuses after kickoff', /started|kickoff/i.test(await db.query(`INSERT INTO vortex_player_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, lineups, forecast)
   SELECT source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, jsonb_set(lineups, '{note}', '1'), forecast FROM vortex_player_predictions WHERE source_match_id = 101 LIMIT 1`).then(() => 'accepted', (e) => e.message)));
@@ -153,8 +177,8 @@ const away = men(1, [0, 0, 2, 0, 1, 0, 1, 1, 2, 5, 0]); away[8].missing = true;
 await finish(101, soon, [{ team: 100, men: home }, { team: 101, men: away }]);
 await finish(102, soon, [{ team: 101, men: men(1, [0, 1, 0, 1, 0, 2, 0, 1, 1, 3, 2]) }, { team: 100, men: men(0, [0, 0, 2, 0, 1, 0, 1, 1, 2, 5, 0]) }]);
 await finish(103, soon, [{ team: 100, men: men(0, [0, 1]) }, { team: 101, men: men(1, [0, 1]) }], true);
-const done = (await call('/vortex-player/predictions?matchId=101')).body.predictions, d = done.find((x: any) => x.model.model === 'P3'), at = (s: number, i: number) => d.actual[squads[s][i].id];
-check('the result is attached to every prediction of the match', done.length === 3 && done.every((x: any) => x.status === 'scored') && isDeepStrictEqual(d.actualTeam, { home: 15, away: 12 }), d.actualTeam);
+const done = (await call('/vortex-player/predictions?matchId=101')).body.predictions, d = done.find((x: any) => x.model.model === 'P3' && x.kind === 'REAL'), at = (s: number, i: number) => d.actual[squads[s][i].id];
+check('the result is attached to every prediction of the match', done.length === 5 && done.every((x: any) => x.status === 'scored') && isDeepStrictEqual(d.actualTeam, { home: 15, away: 12 }), d.actualTeam);
 check('a starter without a shot has a proven zero', at(0, 0).shots === 0 && at(0, 0).started === true, at(0, 0));
 check('a selected player who did not start is marked', at(0, 9).started === false && at(0, 9).played === true, at(0, 9));
 check('a missing count with shot events stays unknown, never zero', at(1, 8).shots === null, at(1, 8));
@@ -168,8 +192,31 @@ check('one model is scored on its starters with a known result', alone.commonPla
 check('two models are scored only on the same starters', both.commonPlayers === 20 && both.commonMatches === 1 && both.scores.every((s: any) => s.players.n === 20), both.commonPlayers);
 const own = ['home', 'away'].flatMap((s) => d.forecast[s].players).filter((x: any) => d.actual[x.playerId].started && d.actual[x.playerId].shots !== null).map((x: any) => ({ expected: x.expected, pmf: x.pmf, actual: d.actual[x.playerId].shots }));
 check('the scores equal a separate calculation', (['crps', 'nll', 'mae', 'rmse', 'bias'] as const).every((m) => near(both.scores[0].players[m], scoreForecasts(own)![m])));
+const mode = async (kind: string, ...k: string[]) => (await call(`/vortex-player/comparison?pairs=${k.join(',')}&competitionId=2&kind=${kind}`)).body;
+const named = (x: any) => x.pairs.map((p: any) => p.key).sort(), tests = await mode('TEST', pair(P3, C4), pair(P2, C4));
+check('the comparison is REAL unless TEST is asked for, and says which', alone.kind === 'REAL' && tests.kind === 'TEST' && isDeepStrictEqual(await mode('REAL', pair(P3, C4)), alone));
+check('REAL lists no pair that has only TEST predictions', isDeepStrictEqual(named(alone), [pair(P1, C4), pair(P2, B2), pair(P3, C4)].sort()), named(alone));
+check('TEST lists and scores only TEST predictions', isDeepStrictEqual(named(tests), [pair(P2, C4), pair(P3, C4)].sort()) && tests.commonMatches === 1 && tests.commonPlayers === 20, [named(tests), tests.commonPlayers]);
+check('a REAL pair asked for in TEST mode has nothing to compare', (await mode('TEST', pair(P1, C4))).commonPlayers === 0 && (await mode('TEST', pair(P1, C4), pair(P3, C4))).commonPlayers === 0);
+check('refused: both types at once', (await call('/vortex-player/comparison?kind=ALL')).status === 400 && (await call('/vortex-player/comparison?kind=REAL&kind=TEST')).status === 400);
 check('the comparison names no winner', !/champion|best|winner|rank/i.test(JSON.stringify(both)));
 check('all saved predictions are listed', (await call('/vortex-player/predictions?competitionId=2')).body.total === await count());
+
+// ---- deleting after kickoff
+const played = await rows(), realId = d.id;
+const locked = await remove(realId);
+check('refused: a REAL prediction after kickoff, and the list says so', locked.status === 409 && /REAL.*protected/.test(locked.body.error) && d.deletable === false && isDeepStrictEqual(await rows(), played), locked);
+const direct = async (named: unknown, sql: string) => { const c = await db.connect(); try { await c.query('BEGIN'); await c.query(`SELECT set_config('argus.delete_vortex_player_prediction', $1, true)`, [String(named)]); await c.query(sql); await c.query('COMMIT'); return 'accepted'; } catch (e) { await c.query('ROLLBACK'); return (e as Error).message; } finally { c.release(); } };
+check('the database itself refuses a REAL prediction after kickoff', /protected/.test(await direct(realId, `DELETE FROM vortex_player_predictions WHERE id = ${realId}`)));
+check('the database itself refuses several at once, even with one of them named', /one at a time/.test(await direct(tried.body.id, `DELETE FROM vortex_player_predictions WHERE id >= ${tried.body.id}`)));
+check('the database itself refuses to turn REAL into TEST', /append-only/.test(await direct(realId, `UPDATE vortex_player_predictions SET kind = 'TEST' WHERE id = ${realId}`)));
+check('refusals deleted nothing and logged nothing', isDeepStrictEqual(await rows(), played) && (await log()).length === 1);
+const testGone = await remove(tried.body.id);
+check('after kickoff a TEST prediction is deleted, and only it', testGone.status === 200 && onlyGone(played, await rows(), tried.body.id), testGone);
+check('the log holds both deletions with their types', isDeepStrictEqual((await log()).map((x) => [x.id, x.kind]), [[String(roleId), 'REAL'], [String(tried.body.id), 'TEST']]));
+check('the comparison of REAL predictions is unchanged to the last digit', isDeepStrictEqual(await cmp(pair(P3, C4), pair(P1, C4)), both) && isDeepStrictEqual(await cmp(pair(P3, C4)), alone));
+check('a deleted prediction is gone from the comparison', isDeepStrictEqual(named(await mode('TEST')), [pair(P3, C4)]));
+for (const sql of ['UPDATE vortex_player_prediction_deletions SET deleted_at = now()', 'DELETE FROM vortex_player_prediction_deletions', 'TRUNCATE vortex_player_prediction_deletions']) check(`refused: ${sql}`, /append-only/.test(await db.query(sql).then(() => 'accepted', (e) => (e as Error).message)));
 
 // ---- history cannot be rewritten
 for (const sql of [`UPDATE vortex_player_predictions SET forecast = '{}'`, 'DELETE FROM vortex_player_predictions', 'TRUNCATE vortex_player_predictions']) {

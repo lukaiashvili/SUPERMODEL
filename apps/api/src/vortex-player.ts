@@ -1,4 +1,4 @@
-// VORTEX Player: squads for the line-up builder, forecasts for two chosen elevens, and their archive (migration 014).
+// VORTEX Player: squads for the line-up builder, forecasts for two chosen elevens, and their archive (migrations 014 and 015).
 //
 // The user chooses both models: the vortex-player run that divides shots among players and the vortex-team run that supplies the team's
 // expected shots. No run is a default, a champion or a fallback. A selected player is never replaced: what cannot be forecast is an error.
@@ -23,6 +23,8 @@ type Side = 'home' | 'away';
 const SIDES: Side[] = ['home', 'away'];
 export type Lineups = Record<Side, Lineup>;
 export interface Request { sourceMatchId: number; runId: string; teamRunId: string; lineups: Lineups }
+/** Chosen when saving, fixed afterwards. Once the match has started only a TEST prediction can be deleted. */
+export type Kind = 'REAL' | 'TEST';
 
 export const availablePlayerRuns = () => ({
   market: PLAYER_MARKET, competitions: availableRuns().competitions,
@@ -120,7 +122,7 @@ export async function previewPlayers(q: Request) {
   return { fixture, lineups, forecast, runId: q.runId, teamRunId: q.teamRunId };
 }
 
-export async function savePlayers(q: Request) {
+export async function savePlayers(q: Request & { kind: Kind }) {
   const { run, team, fixture, lineups, forecast } = await compute(q);
   const sha = identity(run.text, PLAYER_CODE), teamSha = identity(team.text, TEAM_CODE);
   try {
@@ -128,8 +130,8 @@ export async function savePlayers(q: Request) {
       await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
       for (const [id, m, code] of [[sha, run, PLAYER_CODE], [teamSha, team, TEAM_CODE]] as const)
         await c.query('INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [id, m.run.version, m.run.training.trained_until, m.text, code]);
-      const made = await c.query(`INSERT INTO vortex_player_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, lineups, forecast) VALUES ($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT (source, source_match_id, model_sha256, team_model_sha256, lineups_sha256) DO NOTHING RETURNING id`, [fixture.id, fixture.home_id, fixture.away_id, sha, teamSha, JSON.stringify(lineups), JSON.stringify(forecast)]);
+      const made = await c.query(`INSERT INTO vortex_player_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, lineups, forecast, kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (source, source_match_id, model_sha256, team_model_sha256, lineups_sha256) DO NOTHING RETURNING id`, [fixture.id, fixture.home_id, fixture.away_id, sha, teamSha, JSON.stringify(lineups), JSON.stringify(forecast), q.kind]);
       const id = made.rows[0]?.id ?? (await c.query(`SELECT id FROM vortex_player_predictions WHERE source_match_id = $1 AND model_sha256 = $2 AND team_model_sha256 = $3 AND lineups = $4::jsonb`, [fixture.id, sha, teamSha, JSON.stringify(lineups)])).rows[0]?.id;
       return { created: made.rowCount === 1, id: id as number };
     });
@@ -143,6 +145,22 @@ export async function savePlayers(q: Request) {
   }
 }
 
+/** Deletes exactly one saved prediction. The database (migration 015) decides whether that is allowed and logs it; its refusal is passed on as it is. */
+export async function deletePlayers(id: number) {
+  try {
+    const n = await withTransaction(async (c) => {
+      await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
+      await c.query("SELECT set_config('argus.delete_vortex_player_prediction', $1, true)", [String(id)]);
+      return (await c.query('DELETE FROM vortex_player_predictions WHERE id = $1', [id])).rowCount;
+    });
+    if (!n) throw new VortexError(404, `Prediction ${id} does not exist. It may already have been deleted.`);
+    return { deleted: id };
+  } catch (e) {
+    if ((e as { code?: string }).code === 'P0001') throw new VortexError(409, `Not deleted: ${(e as Error).message}`);
+    throw e;
+  }
+}
+
 // ---------------------------------------------------------------- archive
 /** waiting: not played or not imported. unverified: its shot data failed the completeness check. kickoff_unclear: not provably before kickoff. */
 type Status = 'waiting' | 'scored' | 'unverified' | 'kickoff_unclear';
@@ -150,7 +168,7 @@ interface Actual { shots: number | null; started: boolean; played: boolean; minu
 
 async function stored(where: string, params: unknown[]) {
   const db = getPool();
-  const rows = (await db.query(`SELECT p.id, p.source_match_id, p.lineups, p.forecast, p.lineups_sha256, p.predicted_at, p.pre_match, p.match_finished, ${FIXTURE.replace('f.source_match_id AS id, ', '')},
+  const rows = (await db.query(`SELECT p.id, p.source_match_id, p.lineups, p.forecast, p.lineups_sha256, p.predicted_at, p.pre_match, p.match_finished, p.kind, (${OPEN}) AS open, ${FIXTURE.replace('f.source_match_id AS id, ', '')},
       encode(sha256(convert_to(pm.params::text, 'UTF8')), 'hex') AS run_id, pm.version, pm.params->>'model' AS model, pm.params->>'name' AS model_name,
       encode(sha256(convert_to(tm.params::text, 'UTF8')), 'hex') AS team_run_id, tm.version AS team_version, tm.params->>'model' AS team_model, tm.params->>'name' AS team_model_name
     FROM vortex_player_predictions_checked p JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id ${TEAMS}
@@ -175,6 +193,7 @@ async function stored(where: string, params: unknown[]) {
     const sides = r.forecast as Record<Side, SideResult>;
     return {
       id: r.id as number, matchId: r.source_match_id as number, competitionId: r.competition_id as number, kickoffAt: r.kickoff_at as Date, home: r.home as string, away: r.away as string, predictedAt: r.predicted_at as Date, status,
+      kind: r.kind as Kind, deletable: r.kind === 'TEST' || r.open === true,    // for the button only; the database checks again
       lineupsSha256: r.lineups_sha256 as string, lineups: r.lineups as Lineups, forecast: sides, actualTeam: status === 'scored' ? a!.team : null,
       // Only for a finished match. A selected player who did not start is marked and never scored: the forecast was for a starter.
       actual: status === 'scored' ? Object.fromEntries(SIDES.flatMap((s) => sides[s].players.map((p) => [p.playerId, a!.players.get(p.playerId) ?? { shots: null, started: false, played: false, minutes: null }]))) as Record<string, Actual> : null,
@@ -192,9 +211,10 @@ export async function savedPlayers(q: { id?: number; matchId?: number; competiti
   return { total: ids[0]?.total ?? 0, page: q.page, pageSize: size, predictions: ids.length ? await stored('p.id = ANY($1::bigint[])', [ids.map((r) => r.id)]) : [] };
 }
 
-/** Scores of the chosen pairs (player run : team run) on exactly the same starters. Of several line-ups of a pair for one match the last saved one counts. */
-export async function comparePlayers(keys: string[], competitionId?: number) {
-  const all = await stored('($1::int IS NULL OR f.tournament_source_id = $1)', [competitionId ?? null]);
+/** Scores of the chosen pairs (player run : team run) on exactly the same starters. Of several line-ups of a pair for one match the last saved one counts.
+ * REAL or TEST, never both: the other type is left out before anything is counted. */
+export async function comparePlayers(keys: string[], kind: Kind, competitionId?: number) {
+  const all = await stored('($1::int IS NULL OR f.tournament_source_id = $1) AND p.kind = $2', [competitionId ?? null, kind]);
   const key = (p: (typeof all)[number]) => `${p.model.runId}:${p.teamModel.runId}`;
   const pairs = new Map<string, { key: string; model: (typeof all)[number]['model']; teamModel: (typeof all)[number]['teamModel']; matches: Set<number>; scored: Set<number> }>();
   const last = new Map<string, (typeof all)[number]>();
@@ -210,7 +230,7 @@ export async function comparePlayers(keys: string[], competitionId?: number) {
   }))));
   const rows = keys.map(rowsOf), common = rows.length ? [...rows[0].keys()].filter((id) => rows.every((r) => r.has(id))) : [];
   return {
-    pairs: [...pairs.values()].map((p) => ({ ...p, matches: p.matches.size, scored: p.scored.size })).sort((a, b) => `${a.model.version}${a.teamModel.version}`.localeCompare(`${b.model.version}${b.teamModel.version}`)),
+    kind, pairs: [...pairs.values()].map((p) => ({ ...p, matches: p.matches.size, scored: p.scored.size })).sort((a, b) => `${a.model.version}${a.teamModel.version}`.localeCompare(`${b.model.version}${b.teamModel.version}`)),
     commonPlayers: common.length, commonMatches: new Set(common.map((c) => c.split('/')[0])).size,
     scores: keys.map((k, i) => ({ key: k, players: scoreForecasts(common.map((id) => rows[i].get(id)!)) })),
   };

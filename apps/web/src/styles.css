@@ -558,3 +558,70 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 600px) {
   .mk-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------------------- VORTEX Player theme
+   VortexPlayer.tsx sets data-vp-theme on <html> only while its tab is open, so no other page ever matches these rules.
+   :where() adds no specificity: each rule replaces the one above it without beating the hover and selected states that follow from it. */
+:root[data-vp-theme="dark"] { --faint: #8290a1; }
+:root[data-vp-theme="light"] {
+  --bg: #f2f5f8;
+  --bg-2: #eaeef3;
+  --panel: #ffffff;
+  --panel-2: #f4f7fa;
+  --panel-3: #e8edf3;
+  --line: #dfe5ec;
+  --line-2: #b4bfcb;
+  --text: #131c27;
+  --muted: #465463;
+  --faint: #586676;
+  --accent: #0a7549;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(10, 117, 73, 0.1);
+  --home: #1a58c4;
+  --home-soft: rgba(26, 88, 196, 0.1);
+  --away: #ad4408;
+  --away-soft: rgba(173, 68, 8, 0.1);
+  --chart-home: #2f6fe0;
+  --chart-away: #cf5a1a;
+  --chart-accent: #1fae78;
+  --ok: #0a7549;
+  --warn: #855600;
+  --bad: #bf2134;
+  --na: #586676;
+  --todo: #434dc4;
+  --shadow: 0 1px 2px rgba(19, 28, 39, 0.05), 0 10px 24px -18px rgba(19, 28, 39, 0.3);
+  color-scheme: light;
+}
+:where(:root[data-vp-theme="light"]) a.link:hover { color: #123f8f; }
+:where(:root[data-vp-theme="light"]) .side { background: var(--panel); }
+:where(:root[data-vp-theme="light"]) .brand-mark { background: var(--accent-soft); border-color: rgba(10, 117, 73, 0.35); }
+:where(:root[data-vp-theme="light"]) .topbar { background: rgba(255, 255, 255, 0.86); }
+:where(:root[data-vp-theme="light"]) tbody tr:hover td { background: #f4f7fa; }
+:where(:root[data-vp-theme="light"]) .mu-open > td, :where(:root[data-vp-theme="light"]) tbody tr.mu-open:hover > td { background: var(--panel-2); }
+:where(:root[data-vp-theme="light"]) .notice { color: #333c9e; }
+:where(:root[data-vp-theme="light"]) .notice.warn { color: #6b4500; }
+:where(:root[data-vp-theme="light"]) .vp-pitch { background: #d9ecdf; border-color: #86b698; }
+:where(:root[data-vp-theme="light"]) .vp-pitch > i { border-color: #86b698; }
+:where(:root[data-vp-theme="light"]) .vp-spot { background: rgba(255, 255, 255, 0.92); }
+:where(:root[data-vp-theme="light"]) .vp-home .vp-spot.on { background: #e2ecfd; }
+:where(:root[data-vp-theme="light"]) .vp-away .vp-spot.on { background: #fdeadd; }
+:where(:root[data-vp-theme]) .vp-list > button:disabled { opacity: 0.65; }
+.vp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.vp-delete { background: none; border: 0; padding: 2px 0; color: var(--bad); font-weight: 600; }
+.vp-delete:hover { background: none; text-decoration: underline; }
+.vp-dialog { width: min(460px, calc(100vw - 32px)); padding: 20px; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.6); }
+.vp-dialog::backdrop { background: rgba(5, 9, 14, 0.6); }
+.vp-dialog p { margin: 12px 0; }
+.vp-dialog td { white-space: normal; }
+.vp-dialog .err { margin-top: 12px; }
+.vp-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+button.vp-danger { color: #ffffff; background: #bf2134; border-color: #bf2134; font-weight: 650; }
+button.vp-danger:hover { background: #a31a2b; border-color: #a31a2b; }
+.vp-kind { display: inline-block; min-width: 44px; padding: 1px 7px; border: 1px solid; border-radius: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-align: center; }
+.vp-real { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.vp-test { color: var(--warn); background: transparent; border-style: dashed; }
+.vp-kinds { display: grid; gap: 8px; }
+.vp-kinds button { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; }
+.vp-kinds button > span:last-child { white-space: normal; font-weight: 400; }
+/* The saved list is wider than most screens: Delete stays in sight. */
+tr[data-prediction] > td:last-child, tr[data-prediction]:hover > td:last-child { position: sticky; right: 0; background: var(--panel); }
