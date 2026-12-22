@@ -157,6 +157,22 @@ runs: the player run and the VORTEX Team run whose expected team shots are divid
   before kickoff any, after kickoff only a TEST one. Migration 015 enforces this and logs number, type and time in `vortex_player_prediction_deletions`.
 - `GET /api/vortex-player/comparison` compares REAL predictions; `kind=TEST` compares only TEST ones. The two are never mixed.
 - Expected minutes come from earlier starts. Roles are notes and are not used. A selected player who did not start is not scored.
+
+### C5.0 Joint (experimental)
+
+One model for both teams, their starters and the match total. It is listed beside the other models on both VORTEX pages and needs both
+starting line-ups; without them there is no forecast and no other model is used. **It has not been confirmed on real matches that it is
+better than C4 or any other model.** C4 and P0-P3 are untouched by it.
+
+- The model: `services/ml/fa_ml/vortex_joint`, unchanged since the fit. `fa_ml/vortex_joint_site` holds the fit on all finished matches
+  (`fit.py`) and the export for the site (`export.py`, which fits nothing).
+- A run is two files in `packages/analytics/vortex-joint/runs`: the `.json` (its SHA-256 is the run ID) and the `.f64` with the numbers of every
+  pair of teams, whose SHA-256 is in the `.json`. Runs are only added, never changed.
+- `packages/analytics/src/vortex-joint.ts` calculates the forecast; its test compares whole distributions with the Python code, to 1e-9.
+- Forecasts are saved in `vortex_player_predictions`, under the same rules as VORTEX Player (TEST or REAL, deletion, protection after kickoff).
+  Each holds the inputs it was calculated from, so it can be repeated exactly from the archive alone. No migration was needed.
+- VORTEX Team shows the team part of the same rows. Its comparison counts only REAL ones and, of several line-ups for a match, the last saved.
+
 ## Status
 
 See `docs/STATUS.md`.

@@ -53,6 +53,19 @@ jobs:
           node --import tsx apps/api/scripts/vortex-player-test.mts
           npm run backup -- backup "$RUNNER_TEMP/vplayer-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/vplayer-backup/*
+      # After the restore every saved C5.0 forecast is calculated again from the archive alone.
+      - name: C5.0 Joint predictions
+        run: |
+          node scripts/temp-db.mjs create fa_joint_test "$RUNNER_TEMP/joint-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/joint-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/vortex-joint-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/joint-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/joint-backup/*
+          node scripts/temp-db.mjs create fa_joint_restored_test "$RUNNER_TEMP/restored-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/restored-url")"
+          npm run backup -- restore "$RUNNER_TEMP"/joint-backup/* "$DATABASE_URL"
+          node --import tsx apps/api/scripts/vortex-joint-test.mts repeat
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

@@ -1,0 +1,1 @@
+"""vortex-joint: one probability model for a team's shots and for the shots of its players (specification C5.0, version 1.0). Research only."""
