@@ -92,6 +92,7 @@ test('full backup: collect, encrypt, verify, restore, compare; and every failure
   const r = await go();
   assert.match(r.name, /^ARGUS_BACKUP_\d{4}-\d\d-\d\d_v0\.1\.0\.zip$/);
   assert.equal(r.restoreTest.status, 'passed');
+  assert.ok(fs.existsSync(path.join(outputDir, 'OPEN-BACKUP.cmd')), 'the way to open the ZIP lies next to it');
   assert.deepEqual(r.warnings, []);
   assert.equal(JSON.stringify([stages, r]).includes(SECRET) || JSON.stringify([stages, r]).includes(PASSWORD), false);
   const pct = stages.map((s) => s.percent).filter((n) => n !== undefined);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Transform } from 'node:stream';
 import { createArchive, openAndVerify, sha256Sums } from './zip.mjs';
 import { openProductionDump, railwayStatus, serviceVariables } from './remote.mjs';
 import { collectProject, checkBundle } from './project.mjs';
@@ -134,9 +135,14 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
     else {
       const cluster = await createCluster(bin, path.join(work, 'pg'), { temporary: true, signal });
       try {
-        report({ percent: 86 });
-        await loadDump(cluster, opened.open('database/argus.dump'), { signal });
-        report({ percent: 94 });
+        // The whole step takes minutes, so it says what it is doing: rows by bytes read, then indexes, then the comparison.
+        let read = 0;
+        const counted = opened.open('database/argus.dump').compose(new Transform({
+          transform(c, _e, next) { read += c.length; report({ percent: 84 + 8 * Math.min(read / dumpBytes, 1), label: 'Restore test: loading every row into a temporary local PostgreSQL' }); next(null, c); },
+          flush(next) { report({ percent: 92, label: 'Restore test: building indexes and checking constraints' }); next(); },
+        }));
+        await loadDump(cluster, counted, { signal });
+        report({ percent: 95, label: 'Restore test: comparing every table with Production' });
         const errors = compareInventory(JSON.parse(await opened.read('database/inventory.json')), await inventory(cluster, { signal }));
         if (errors.length) throw new Error(`The restored database differs from Production: ${errors.slice(0, 5).join('; ')}`);
         restoreTest = { status: 'passed', ...countInventory(inv) };
@@ -147,6 +153,8 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
     const name = backupName(cfg.outputDir, project.version);
     const file = path.join(cfg.outputDir, name);
     fs.renameSync(partial, file);
+    // Explorer cannot open AES-256 ZIPs, so the way to open one lies next to it. It holds no secret.
+    fs.copyFileSync(path.join(restoreDir, 'OPEN-BACKUP.cmd'), path.join(cfg.outputDir, 'OPEN-BACKUP.cmd'));
     return { name, path: file, bytes: fs.statSync(file).size, dumpBytes, filesInside: opened.files, commit: project.git.main, migrations: applied.length, restoreTest, warnings, seconds: Math.round((Date.now() - started) / 1000) };
   } catch (e) {
     await archive?.abort().catch(() => undefined);

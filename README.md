@@ -144,4 +144,4 @@ powershell -ExecutionPolicy Bypass -File tools\argus-backup\install.ps1
 
 Run it again after a change in `tools/argus-backup`; `-Uninstall` removes it. Backups are saved in `%USERPROFILE%\ARGUS-backups` as `ARGUS_BACKUP_YYYY-MM-DD_vVERSION.zip` (`_2`, `_3` for more on the same day). A file gets that name only after it was reopened with the password, every checksum matched, and the database in it was restored into a temporary local PostgreSQL and compared with Production.
 
-How to restore on another computer: [`tools/argus-backup/restore/RESTORE.md`](tools/argus-backup/restore/RESTORE.md), which is also inside every backup. A lost password cannot be recovered.
+To open one, double-click `OPEN-BACKUP.cmd` in the same folder; Windows Explorer's own "Extract All" cannot open AES-256 ZIPs. How to restore on another computer: [`tools/argus-backup/restore/RESTORE.md`](tools/argus-backup/restore/RESTORE.md), which is also inside every backup. A lost password cannot be recovered.

@@ -44,7 +44,8 @@
     <p id="label" role="status"></p>
     <progress id="bar" max="100" value="0"></progress>
     <p class="muted" id="detail"></p>
-    <p class="muted" id="back">You can go back to the ARGUS site: it shows the same progress. Keep this computer on.</p>
+    <p class="muted" id="back">You can go back to the ARGUS site: it shows the same progress. Keep this computer on. The whole backup usually takes 5 to 10 minutes, longer on a slow connection.</p>
+    <p class="note" id="open">To open the ZIP, double-click <code>OPEN-BACKUP.cmd</code> in the same folder and type the password. "Extract All" in Windows Explorer cannot open AES-256 files. If you copy the ZIP to another disk, copy OPEN-BACKUP.cmd too.</p>
     <div class="row"><button id="cancel">Cancel</button><button id="reveal" class="primary">Show in folder</button><button id="again">New backup</button></div>
   </section>
 </main>
@@ -53,6 +54,7 @@ const TOKEN = '{{TOKEN}}';
 const $ = (id) => document.getElementById(id);
 const mb = (n) => (n / 1048576).toFixed(1) + ' MB';
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, token: TOKEN }) }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error); });
+const elapsed = (s) => { const t = Math.max(0, Math.round((Date.now() - Date.parse(s.startedAt)) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 let forceForm = false;
 
 $('gen').onclick = () => {
@@ -81,9 +83,9 @@ function draw(s) {
   if (waiting) return;
   $('label').textContent = s.label; $('label').className = s.stage === 'done' ? 'ok' : s.stage === 'failed' ? 'bad' : '';
   $('bar').value = s.percent || 0; $('bar').hidden = ended;
-  $('cancel').hidden = ended; $('again').hidden = !ended; $('reveal').hidden = s.stage !== 'done'; $('back').hidden = ended;
+  $('cancel').hidden = ended; $('again').hidden = !ended; $('reveal').hidden = s.stage !== 'done'; $('back').hidden = ended; $('open').hidden = s.stage !== 'done';
   $('detail').textContent = s.result ? `${s.result.name}, ${mb(s.result.bytes)}. Restore test: ${s.result.restoreTest.status}.${s.result.warnings.length ? ' Note: ' + s.result.warnings.join(' ') : ''}`
-    : s.error ? s.error : `About ${Math.floor(s.percent || 0)}%` + (s.bytes ? `, ${mb(s.bytes)} of about ${mb(s.totalBytes)}` : '');
+    : s.error ? s.error : `About ${Math.floor(s.percent || 0)}%, running for ${elapsed(s)}` + (s.bytes ? `, ${mb(s.bytes)} of about ${mb(s.totalBytes)}` : '');
 }
 async function tick() { try { draw(await (await fetch('/status')).json()); } catch { $('detail').textContent = 'The helper has stopped. Press the button on the ARGUS site again.'; } }
 tick(); setInterval(tick, 1000);

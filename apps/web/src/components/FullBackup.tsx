@@ -11,6 +11,7 @@ type HelperState = {
 /** Set while a backup started in this tab is being followed, so a page reload finds it again without asking every visitor. */
 const FOLLOW_KEY = 'fa_backup_follow';
 const ENDED = ['done', 'failed', 'cancelled'];
+const elapsed = (from?: string) => { const t = Math.max(0, Math.round((Date.now() - Date.parse(from ?? '')) / 1000)) || 0; return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const mb = (n: number) => `${fmtNum(n / 1048576, 1)} MB`;
 
 /** Chrome asks once whether this site may reach a program on this computer; targetAddressSpace tells it what the request is. */
@@ -78,7 +79,7 @@ export function FullBackup() {
           <>
             <p>{state!.label}</p>
             <progress max={100} value={state!.percent ?? 0} style={{ width: '100%' }} aria-label="Backup progress" />
-            <p className="muted">About {Math.floor(state!.percent ?? 0)}%{state!.bytes ? `, ${mb(state!.bytes)} of about ${mb(state!.totalBytes ?? state!.bytes)}` : ''}</p>
+            <p className="muted">About {Math.floor(state!.percent ?? 0)}%, running for {elapsed(state!.startedAt)}{state!.bytes ? `, ${mb(state!.bytes)} of about ${mb(state!.totalBytes ?? state!.bytes)}` : ''}</p>
           </>
         )}
         {phase === 'linked' && state?.stage === 'done' && r && (
@@ -90,6 +91,7 @@ export function FullBackup() {
               <tr><td>Restore test</td><td>{r.restoreTest.status === 'passed' ? `Passed: ${r.restoreTest.tables} tables, ${fmtNum(r.restoreTest.rows ?? 0)} rows identical to Production` : 'Skipped'}</td></tr>
               <tr><td>Code</td><td className="mono">{r.commit.slice(0, 7)}, {r.migrations} migrations</td></tr>
             </tbody></table>
+            <p>To open the ZIP, double-click <span className="mono">OPEN-BACKUP.cmd</span> in the same folder and type the password. "Extract All" in Windows Explorer cannot open AES-256 files.</p>
             {r.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
           </>
         )}

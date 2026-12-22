@@ -10,7 +10,9 @@
 
 ## 2. გახსენი ZIP
 
-Windows Explorer-ის „Extract All“ AES-256 არქივს შეიძლება ვერ ხსნიდეს. გახსენი PowerShell იმ საქაღალდეში, სადაც ZIP დევს, და გაუშვი (სახელი შეცვალე შენით):
+`OPEN-BACKUP.cmd` ჩადე ZIP-ის გვერდით, ორჯერ დააწკაპუნე და ჩაწერე პაროლი. დამატებითი პროგრამა არ არის საჭირო. Windows Explorer-ის „Extract All“ AES-256 არქივს ვერ ხსნის.
+
+თუ `OPEN-BACKUP.cmd` ხელთ არ გაქვს, იგივე PowerShell-ით (სახელი შეცვალე შენით):
 
 ```powershell
 mkdir ARGUS-unpacked
@@ -18,14 +20,14 @@ tar -xf ARGUS_BACKUP_2026-12-22_v0.1.0.zip -C ARGUS-unpacked
 tar -xf ARGUS-unpacked\ARGUS_BACKUP_CONTENTS.zip -C ARGUS-unpacked
 ```
 
-პირველი `tar` პაროლს მოგთხოვს. მეორე პაროლის გარეშე იხსნება. ამის ნაცვლად შეგიძლია 7-Zip გამოიყენო: ჯერ გარე ZIP გახსენი, მერე შიდა.
+პირველი `tar` პაროლს მოგთხოვს, მეორე აღარ.
 
 ## 3. აღადგინე
 
 გახსნილ საქაღალდეში ორჯერ დააწკაპუნე `restore.cmd`-ზე. სხვა ადგილას აღსადგენად:
 
 ```powershell
-.\ARGUS-unpacked\restore.cmd D:\ARGUS
+.\restore.cmd D:\ARGUS
 ```
 
 სკრიპტი:
