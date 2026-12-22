@@ -11,6 +11,8 @@
 
 -- Matches whose event stream is proven complete: both halves are closed for both teams, and the shots and fouls WhoScored counts
 -- itself equal the stored events for BOTH teams. Only such a match can prove a zero or a card count.
+-- o: matches with an event, shot or team stat of any other team, or of none. They are never verified, so the four Ends and both pairs
+-- of counts below can only belong to the home and the away team.
 -- card_rule_confirmed: leagues where the two card rules below were compared with WhoScored's calendar and matched on every team-match
 -- (2026-12-22, WhoScored tournament ids: 2 Premier League, 3 Bundesliga, 4 LaLiga, 5 Serie A, 22 Ligue 1). In any other league cards
 -- stay unknown until stats-layer-check confirms the rules there and a new migration adds the league.
@@ -28,7 +30,11 @@ JOIN (SELECT t.match_id FROM team_match_stats t
         ON x.match_id = t.match_id AND x.team_id = t.team_id
       WHERE t.stat_key = 'foulsCommited' AND t.value = coalesce(x.n, 0) GROUP BY t.match_id HAVING count(*) = 2) f ON f.match_id = m.id
 LEFT JOIN competitions l ON l.id = m.competition_id
-WHERE m.status = 'finished' AND m.import_status = 'imported';
+LEFT JOIN (SELECT e.match_id FROM match_events e JOIN matches g ON g.id = e.match_id WHERE (e.team_id IN (g.home_team_id, g.away_team_id)) IS NOT TRUE
+           UNION SELECT e.match_id FROM shot_events e JOIN matches g ON g.id = e.match_id WHERE (e.team_id IN (g.home_team_id, g.away_team_id)) IS NOT TRUE
+           UNION SELECT t.match_id FROM team_match_stats t JOIN matches g ON g.id = t.match_id WHERE (t.team_id IN (g.home_team_id, g.away_team_id)) IS NOT TRUE
+          ) o ON o.match_id = m.id
+WHERE m.status = 'finished' AND m.import_status = 'imported' AND o.match_id IS NULL;
 
 -- Which event stands behind which stat; one such event means "not zero". stats-layer-check compares each line with every stored value.
 -- A stat that is not listed here is never turned into 0.
@@ -64,7 +70,10 @@ SELECT DISTINCT e.match_id, e.team_id, e.player_id,
 FROM match_events e
 WHERE e.type_name = 'Card' AND e.card_type IN ('Yellow', 'Red', 'SecondYellow') AND e.player_id IS NOT NULL;
 
+-- Speed must not depend on the row estimates of the planner: it can expect one left-out stat where there are thousands.
+-- vm (MATERIALIZED) works out the verified matches once per query, and NOT EXISTS looks up only the evidence of the stat in question.
 CREATE OR REPLACE VIEW canonical_team_stats AS
+WITH vm AS MATERIALIZED (SELECT * FROM stats_verified_matches)
 -- 1. every stored value except cards, unchanged (Total Shots takes only this path)
 SELECT t.match_id, t.team_id, t.stat_key, t.value, t.value AS source_value,
        CASE WHEN t.value IS NULL THEN 'unknown' ELSE 'source' END AS value_status, t.provenance
@@ -76,7 +85,7 @@ SELECT t.match_id, t.team_id, t.stat_key,
        CASE WHEN v.card_rule_confirmed THEN coalesce(c.n, 0)::numeric END, t.value,
        CASE WHEN v.card_rule_confirmed IS NOT TRUE THEN 'unknown' WHEN coalesce(c.n, 0) = t.value THEN 'source' ELSE 'corrected' END, t.provenance
 FROM team_match_stats t
-LEFT JOIN stats_verified_matches v ON v.match_id = t.match_id
+LEFT JOIN vm v ON v.match_id = t.match_id
 LEFT JOIN (SELECT e.match_id, e.team_id, e.stat_key, count(*) AS n FROM card_stat_evidence e GROUP BY e.match_id, e.team_id, e.stat_key) c
   ON c.match_id = t.match_id AND c.team_id = t.team_id AND c.stat_key = t.stat_key
 WHERE t.stat_key IN ('derived:yellowCards', 'derived:redCards')
@@ -85,14 +94,14 @@ UNION ALL
 SELECT g.match_id, g.team_id, g.stat_key, CASE WHEN g.proven THEN 0::numeric END, NULL::numeric,
        CASE WHEN g.proven THEN 'verified_zero' ELSE 'unknown' END, 'derived'
 FROM (
-  SELECT m.id AS match_id, a.team_id, r.stat_key, v.match_id IS NOT NULL AND x.match_id IS NULL AS proven
+  SELECT m.id AS match_id, a.team_id, r.stat_key, v.match_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM team_stat_evidence e WHERE e.match_id = m.id AND e.team_id = a.team_id AND e.stat_key = r.stat_key) AS proven
   FROM (VALUES ('shotsOnTarget'), ('shotsOffTarget'), ('shotsBlocked'), ('shotsOnPost'), ('cornersTotal'), ('offsidesCaught'),
                ('dribblesWon'), ('dribbledPast'), ('dispossessed'), ('errors')) r(stat_key)
   CROSS JOIN matches m
   CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) a(team_id)
   LEFT JOIN team_match_stats t ON t.match_id = m.id AND t.team_id = a.team_id AND t.stat_key = r.stat_key
-  LEFT JOIN stats_verified_matches v ON v.match_id = m.id
-  LEFT JOIN (SELECT DISTINCT e.match_id, e.team_id, e.stat_key FROM team_stat_evidence e) x ON x.match_id = m.id AND x.team_id = a.team_id AND x.stat_key = r.stat_key
+  LEFT JOIN vm v ON v.match_id = m.id
   WHERE m.status = 'finished' AND m.import_status IN ('imported', 'partial') AND a.team_id IS NOT NULL AND t.match_id IS NULL
 ) g;
 

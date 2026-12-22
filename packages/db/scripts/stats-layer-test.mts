@@ -135,6 +135,64 @@ const breaks = async (name: string, expected: string, change: (c: { query: (sql:
 await breaks('the check fails when a stored value differs from its rule', 'LaLiga: team rule = stored value: shotsOnTarget', (c) => c.query(`UPDATE team_match_stats SET value = 5 WHERE match_id = 21 AND stat_key = 'shotsOnTarget'`));
 await breaks('the check fails when a newer calendar has another Red Cards count', 'Premier League: card', (c) => saveCalendar(c, [{ ...calendar[0], homeRedCards: 2 }], 'second', 60));
 
+// ---- only the home and the away team can prove a match complete: 16 matches, each built and rolled back in every confirmed league
+type Tx = { query: (sql: string, args?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
+const attack = (c: Tx, league: number) => {
+  const id = 900, H = league * 10 + 1, A = league * 10 + 2, F = 901, F2 = 902; // F and F2 do not play in this match
+  let n = 1e6;
+  const ev = async (t: number | null, type: string, o: { period?: number; outcome?: string; card?: string; player?: number } = {}) => (await c.query(
+    `INSERT INTO match_events (match_id, source_event_id, team_event_id, team_id, player_id, period, type_name, outcome, card_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [id, ++n, n, t, o.player ?? null, o.period ?? 1, type, o.outcome ?? 'Successful', o.card ?? null])).rows[0].id;
+  const stat = (t: number, key: string, value: number) => c.query('INSERT INTO team_match_stats (match_id, team_id, stat_key, value) VALUES ($1,$2,$3,$4)', [id, t, key, value]);
+  const end = async (t: number | null, ...periods: number[]) => { for (const period of periods) await ev(t, 'End', { period }); };
+  const shot = async (t: number) => c.query(`INSERT INTO shot_events (event_id, match_id, team_id, outcome, is_own_goal, is_on_target) VALUES ($1,$2,$3,'missed',false,false)`, [await ev(t, 'MissedShots'), id, t]);
+  const foul = (t: number) => ev(t, 'Foul', { outcome: 'Unsuccessful' });
+  const ends = async () => { await end(H, 1, 2); await end(A, 1, 2); };
+  const shots = async () => { for (const t of [H, A]) { await shot(t); await stat(t, 'shotsTotal', 1); } };
+  const fouls = async () => { for (const t of [H, A]) { await foul(t); await stat(t, 'foulsCommited', 1); } };
+  const whole = async () => { await ends(); await shots(); await fouls(); };
+  const start = async () => {
+    await c.query(`INSERT INTO teams (id, source_id, name) VALUES ($1::int,$1::int,'Foreign'), ($2::int,$2::int,'Foreign 2')`, [F, F2]);
+    await c.query(`INSERT INTO matches (id, source_id, competition_id, home_team_id, away_team_id, status, import_status, kickoff_at) VALUES ($1::int,$1::int,$2,$3,$4,'finished','imported',now())`, [id, league, H, A]);
+  };
+  const cases: [name: string, verified: boolean, build: () => Promise<unknown>][] = [
+    ['a correct match', true, whole],
+    ['every End twice, all of the two teams', true, async () => { await ends(); await whole(); }],
+    ['End: away has none, a foreign team has both', false, async () => { await end(H, 1, 2); await end(F, 1, 2); await shots(); await fouls(); }],
+    ['End: one of the away team is under a foreign team', false, async () => { await end(H, 1, 2); await end(A, 1); await end(F, 2); await shots(); await fouls(); }],
+    ['End: one of the away team has no team', false, async () => { await end(H, 1, 2); await end(A, 1); await end(null, 2); await shots(); await fouls(); }],
+    ['End: only the home team, twice', false, async () => { await end(H, 1, 2, 1, 2); await shots(); await fouls(); }],
+    ['End: only the first half, twice', false, async () => { await end(H, 1, 1); await end(A, 1, 1); await shots(); await fouls(); }],
+    ['Shots: away differs, a foreign team makes the pair', false, async () => { await ends(); await shot(H); await stat(H, 'shotsTotal', 1); await stat(A, 'shotsTotal', 5); await shot(F); await stat(F, 'shotsTotal', 1); await fouls(); }],
+    ['Shots: away has no count, a foreign team has', false, async () => { await ends(); await shot(H); await stat(H, 'shotsTotal', 1); await stat(F, 'shotsTotal', 0); await fouls(); }],
+    ['Shots: the away shot is under a foreign team', false, async () => { await ends(); await shot(H); await stat(H, 'shotsTotal', 1); await stat(A, 'shotsTotal', 1); await shot(F); await fouls(); }],
+    ['Fouls: away differs, a foreign team makes the pair', false, async () => { await ends(); await shots(); await foul(H); await stat(H, 'foulsCommited', 1); await stat(A, 'foulsCommited', 9); await stat(F, 'foulsCommited', 0); }],
+    ['all evidence is of two foreign teams', false, async () => { for (const t of [F, F2]) { await end(t, 1, 2); await stat(t, 'shotsTotal', 0); await stat(t, 'foulsCommited', 0); } }],
+    ['complete, plus an End of a foreign team', false, async () => { await whole(); await end(F, 1); }],
+    ['complete, but an offside is under a foreign team', false, async () => { await whole(); await ev(F, 'OffsidePass'); }],
+    ['complete, but a yellow card has no team', false, async () => { await whole(); await stat(A, YELLOW, 0); await ev(null, 'Card', { card: 'Yellow', player: league * 10 + 4 }); }],
+    ['complete, plus a team stat of a foreign team', false, async () => { await whole(); await stat(F, 'cornersTotal', 3); }],
+  ];
+  return { id, A, start, cases };
+};
+for (const [i, [name]] of LEAGUES.entries()) {
+  const c = await db.connect();
+  try {
+    const { id, A, start, cases } = attack(c as never, i + 1);
+    check(`${name}: 16 scenarios`, cases.length === 16, cases.length);
+    for (const [what, verified, build] of cases) {
+      await c.query('BEGIN');
+      try {
+        await start(); await build();
+        const got = (await c.query('SELECT 1 FROM stats_verified_matches WHERE match_id = $1', [id])).rowCount === 1;
+        const rows = (await c.query(`SELECT value::float AS value, value_status AS status FROM canonical_team_stats WHERE match_id = $1 AND team_id = $2 AND stat_key IN ('offsidesCaught', $3)`, [id, A, YELLOW])).rows;
+        const values = rows.length > 0 && rows.every((r) => verified ? r.value === 0 && r.status === 'verified_zero' : r.value === null && r.status === 'unknown');
+        check(`${name}: ${verified ? 'verified' : 'refused'}: ${what}`, got === verified && values, { got, rows });
+      } finally { await c.query('ROLLBACK'); }
+    }
+  } finally { c.release(); }
+}
+
 // ---- nothing that exists changes
 const tables = (await q(`SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> 'schema_migrations' ORDER BY 1`)).map((r) => r.t as string);
 const content = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await q(`SELECT md5(coalesce(string_agg(x::text, ',' ORDER BY x::text), '')) AS h FROM "${t}" x`))[0].h])));
