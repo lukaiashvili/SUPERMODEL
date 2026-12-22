@@ -113,7 +113,7 @@ def walk(t: md.Table, M: dict, name: str, fixed=None) -> dict:
     for w, train, week, now in weeks(t):
         if not train.any():
             continue
-        ix, got = forecast_week(t, train, week, now, M, mode, grid if fixed is None else [fixed[w]])
+        ix, got = forecast_week(t, train, week, now, M, mode, grid if fixed is None else [fixed.get(w, default)])
         if not len(ix):
             continue
         member = fixed[w] if fixed is not None else max(grid, key=lambda g: ll[g]) if n >= MIN_ROWS else default
