@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { loadVortexRuns, NotCovered, predictVortex, scoreForecasts, SIDES, VORTEX_MARKET, type Side, type VortexRun } from '@fa/analytics/src/vortex.ts';
 import { getPool, withTransaction } from '@fa/db';
 import { KNOWN_COMPETITIONS } from '@fa/importer/src/whoscored/normalize.ts';
+import { availableJointRuns, JOINT_MATCHES, JOINT_RUNS, jointTeamRows } from './vortex-joint.ts';
 
 export class VortexError extends Error { constructor(public statusCode: number, message: string) { super(message); } }
 
@@ -33,7 +34,7 @@ const describe = ({ runId, run: r }: VortexRun) => ({
 });
 
 /** Trained runs this server can forecast with, in the order of their codes, which says nothing about quality. */
-export const availableRuns = () => ({ market: VORTEX_MARKET, competitions: LEAGUES, runs: RUNS.map(describe) });
+export const availableRuns = () => ({ market: VORTEX_MARKET, competitions: LEAGUES, runs: RUNS.map(describe), joint: availableJointRuns() });
 
 // Same conditions as the trigger of migration 011, so that only matches it would accept are offered.
 const OPEN = `f.start_time_utc > now() AND coalesce(f.elapsed, '') = '' AND f.home_score IS NULL AND f.away_score IS NULL
@@ -66,7 +67,11 @@ async function archivedModels(): Promise<Map<string, Archived>> {
 
 /** waiting: not played or not imported. unverified: imported, but its shots failed the completeness check. kickoff_unclear: not provably made before kickoff. */
 export type Status = 'waiting' | 'scored' | 'unverified' | 'kickoff_unclear';
-interface Stored extends Archived { predictedAt: Date; kickoffAt: Date; status: Status; sides: Record<Side, Numbers> }
+interface Stored extends Archived {
+  predictedAt: Date; kickoffAt: Date; status: Status; sides: Record<Side, Numbers>;
+  /** Only for C5.0 Joint, whose forecasts belong to two line-ups and are saved with VORTEX Player: number, type, and whether it counts in the comparison. */
+  joint?: { id: number; kind: 'REAL' | 'TEST'; counts: boolean };
+}
 interface Fixture {
   id: number; competition_id: number; kickoff_at: Date; home: string; away: string; home_id: number; away_id: number; round: number | null;
   finished: boolean; actual: Record<Side, number> | null; predictions: Stored[];
@@ -78,7 +83,7 @@ async function stored(where: string, params: unknown[]): Promise<Fixture[]> {
   const rows = (await db.query(`SELECT p.source_match_id, p.side, p.expected, p.forecast, p.model_sha256, p.predicted_at, p.kickoff_at, p.pre_match
     FROM matchup_predictions_checked p JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id
     WHERE p.source = 'whoscored' AND p.market = '${VORTEX_MARKET}' AND ${where} ORDER BY p.id`, params)).rows as Row[];
-  const ids = [...new Set(rows.map((r) => r.source_match_id))];
+  const joint = await jointTeamRows(where, params), ids = [...new Set([...rows, ...joint].map((r) => r.source_match_id))];
   if (!ids.length) return [];
   const fixtures = (await db.query(`SELECT ${FIXTURE} FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.source_match_id = ANY($1::int[])`, [ids])).rows;
   // The count per match is a scalar subquery so that the view is worked out for these matches only.
@@ -107,6 +112,11 @@ async function stored(where: string, params: unknown[]): Promise<Fixture[]> {
     f.predictions.push({ ...m, predictedAt: g[0].predicted_at, kickoffAt: g[0].kickoff_at, status,
       sides: Object.fromEntries(g.map((r) => [r.side, { expected: r.expected, ...r.forecast }])) as Record<Side, Numbers> });
   }
+  for (const r of joint) {
+    const f = by.get(r.source_match_id)!, status: Status = !f.finished ? 'waiting' : r.pre_match !== true ? 'kickoff_unclear' : f.actual ? 'scored' : 'unverified';
+    f.predictions.push({ runId: r.run_id, model: r.model, version: r.version, name: r.name, type: 'Joint model with line-ups', available: r.available, predictedAt: r.predicted_at, kickoffAt: r.kickoff_at, status,
+      sides: { home: r.home, away: r.away, total: r.total }, joint: { id: r.id as unknown as number, kind: r.kind, counts: r.counts } });
+  }
   for (const f of by.values()) f.predictions.sort((a, b) => a.version.localeCompare(b.version) || +a.predictedAt - +b.predictedAt);
   return [...by.values()].filter((f) => f.predictions.length).sort((a, b) => +b.kickoff_at - +a.kickoff_at || a.id - b.id);
 }
@@ -118,14 +128,15 @@ export async function savedPredictions(q: { matchId?: number; competitionId?: nu
   }
   const size = 20;
   const ids = (await getPool().query(`SELECT p.source_match_id AS id, count(*) OVER ()::int AS total
-    FROM matchup_predictions p JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id
-    WHERE p.source = 'whoscored' AND p.market = '${VORTEX_MARKET}' AND ($1::int IS NULL OR f.tournament_source_id = $1)
+    FROM (SELECT source, source_match_id FROM matchup_predictions WHERE source = 'whoscored' AND market = '${VORTEX_MARKET}' UNION ${JOINT_MATCHES}) p JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id
+    WHERE ($1::int IS NULL OR f.tournament_source_id = $1)
     GROUP BY p.source_match_id, f.start_time_utc ORDER BY f.start_time_utc DESC, p.source_match_id LIMIT ${size} OFFSET $2`, [q.competitionId ?? null, (q.page - 1) * size])).rows;
   return { total: ids[0]?.total ?? 0, page: q.page, pageSize: size, fixtures: ids.length ? await stored('p.source_match_id = ANY($1::int[])', [ids.map((r) => r.id)]) : [] };
 }
 
 /** Predicts one match with one run and archives it. The same run asked again returns what is already archived. */
 export async function createPrediction(sourceMatchId: number, runId: string) {
+  if (JOINT_RUNS.some((r) => r.runId === runId)) throw new VortexError(400, 'C5.0 Joint needs both starting line-ups. Nothing was predicted and no other model was used.');
   const chosen = RUNS.find((r) => r.runId === runId);
   if (!chosen) throw new VortexError(404, `Model run ${runId.slice(0, 12)} is not available on this server. Nothing was predicted and no other model was used.`);
   const f = (await getPool().query(`SELECT ${FIXTURE}, (${OPEN}) AS open FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.source_match_id = $1`, [sourceMatchId])).rows[0];
@@ -171,13 +182,14 @@ export async function compareRuns(runIds: string[] | null, competitionId?: numbe
   const fixtures = await stored('($1::int IS NULL OR f.tournament_source_id = $1)', [competitionId ?? null]);
   const seen = new Map<string, Archived & { saved: number; scored: number }>();
   for (const f of fixtures) for (const p of f.predictions) {
+    if (p.joint && !p.joint.counts) continue;      // a TEST forecast, or an earlier line-up of the same match
     const s = seen.get(p.runId) ?? { runId: p.runId, model: p.model, version: p.version, name: p.name, type: p.type, available: p.available, saved: 0, scored: 0 };
     s.saved++;
     if (p.status === 'scored') s.scored++;
     seen.set(p.runId, s);
   }
   const chosen = runIds ?? [];
-  const of = (f: Fixture, id: string) => f.predictions.find((p) => p.runId === id && p.status === 'scored');
+  const of = (f: Fixture, id: string) => f.predictions.find((p) => p.runId === id && p.status === 'scored' && p.joint?.counts !== false);
   const common = chosen.length ? fixtures.filter((f) => chosen.every((id) => of(f, id))) : [];
   const rows = (id: string, sides: Side[]) => common.flatMap((f) => sides.map((s) => ({ expected: of(f, id)!.sides[s].expected, pmf: of(f, id)!.sides[s].pmf, actual: f.actual![s] })));
   return {

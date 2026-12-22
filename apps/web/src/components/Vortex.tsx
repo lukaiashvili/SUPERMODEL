@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getToken, qs } from '../api.ts';
 import { Distribution } from './Matchup.tsx';
+import { Experimental, JointInfo, JointNotice } from './VortexJoint.tsx';
+import { JointTeamPredict, KindTag } from './VortexPlayer.tsx';
 import { Empty, ErrorBox, Loading, Pager, Panel, fmtDate, fmtNum } from './ui.tsx';
 
 // Nothing here picks, ranks or recommends a model: runs are listed by code, none is preselected, and no score is highlighted as best.
@@ -53,7 +55,7 @@ function RunInfo({ r }: { r: any }) {
   );
 }
 
-function ModelPicker({ runs, value, onChange }: { runs: any[]; value: string; onChange: (id: string) => void }) {
+function ModelPicker({ runs, joint, value, onChange }: { runs: any[]; joint: any[]; value: string; onChange: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="table-wrap">
@@ -68,6 +70,15 @@ function ModelPicker({ runs, value, onChange }: { runs: any[]; value: string; on
               <td>{r.training.matches} matches to {fmtDate(r.training.trainedUntil, false)}</td><td className="mono">{short(r.runId)}</td>
             </tr>,
             open === r.runId && <tr key={`${r.runId}-d`} className="mu-open"><td colSpan={7}><RunInfo r={r} /></td></tr>,
+          ])}
+          {joint.flatMap((r) => [
+            <tr key={r.runId} className={`clickable ${value === r.runId ? 'vx-on' : ''}`} onClick={() => onChange(r.runId)}>
+              <td><label className="vx-pick" onClick={(e) => e.stopPropagation()}><input type="radio" name="vortex-run" value={r.runId} checked={value === r.runId} onChange={() => onChange(r.runId)} /> <b>{r.model}</b> {r.name}</label> <Experimental /></td>
+              <td><button className="mu-toggle" aria-expanded={open === r.runId} aria-label={`Details of ${r.model}`} onClick={(e) => { e.stopPropagation(); setOpen(open === r.runId ? null : r.runId); }}>{open === r.runId ? '▾' : '▸'} Details</button></td>
+              <td className="mono">{r.version}</td><td>Joint model, needs both line-ups</td><td>Experimental</td>
+              <td>{r.training.matches} matches to {fmtDate(r.training.trained_until, false)}</td><td className="mono">{short(r.runId)}</td>
+            </tr>,
+            open === r.runId && <tr key={`${r.runId}-d`} className="mu-open"><td colSpan={7}><JointInfo r={r} /></td></tr>,
           ])}
         </tbody>
       </table>
@@ -102,7 +113,7 @@ function Prediction({ p, f }: { p: any; f: any }) {
 }
 
 function PredictionRows({ f }: { f: any }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null), id = (p: any) => (p.joint ? `joint-${p.joint.id}` : p.runId);
   const cell = (p: any, s: Side) => (
     <td className="n" key={s}><b>{p.sides[s].expected.toFixed(1)}</b> <span className="faint">{p.sides[s].interval80.join('–')}</span></td>
   );
@@ -112,14 +123,14 @@ function PredictionRows({ f }: { f: any }) {
         <thead><tr><th>Model</th><th>Version</th><th>Run</th><th>Saved</th><th className="n">{f.home}</th><th className="n">{f.away}</th><th className="n">Match total</th><th>Status</th><th /></tr></thead>
         <tbody>
           {f.predictions.flatMap((p: any) => [
-            <tr key={p.runId}>
-              <td><b>{p.model}</b> {p.name}{!p.available && <span className="prov" title="This run is no longer offered for new predictions. Its saved predictions stay.">retired</span>}</td>
+            <tr key={id(p)}>
+              <td><b>{p.model}</b> {p.name}{p.joint && <> <Experimental /> <KindTag kind={p.joint.kind} /> <span className="faint" title="Number of the prediction under VORTEX Player, where its players are">no. {p.joint.id}</span></>}{!p.available && <span className="prov" title="This run is no longer offered for new predictions. Its saved predictions stay.">retired</span>}</td>
               <td className="mono">{p.version}</td><td className="mono">{short(p.runId)}</td><td>{fmtDate(p.predictedAt)}</td>
               {SIDES.map((s) => cell(p, s))}
               <td><span className={`chip ${STATUS[p.status][0]}`}>{STATUS[p.status][1]}</span></td>
-              <td><button className="mu-toggle" aria-expanded={open === p.runId} onClick={() => setOpen(open === p.runId ? null : p.runId)}>{open === p.runId ? '▾' : '▸'} Chart</button></td>
+              <td><button className="mu-toggle" aria-expanded={open === id(p)} onClick={() => setOpen(open === id(p) ? null : id(p))}>{open === id(p) ? '▾' : '▸'} Chart</button></td>
             </tr>,
-            open === p.runId && <tr key={`${p.runId}-d`} className="mu-open"><td colSpan={9}><div className="mu-detail"><Prediction p={p} f={f} /></div></td></tr>,
+            open === id(p) && <tr key={`${id(p)}-d`} className="mu-open"><td colSpan={9}><div className="mu-detail"><Prediction p={p} f={f} /></div></td></tr>,
           ])}
           {f.actual && <tr className="vx-actual"><td colSpan={4}><b>Actual result</b></td>{SIDES.map((s) => <td className="n" key={s}><b>{f.actual[s]}</b></td>)}<td colSpan={2} /></tr>}
         </tbody>
@@ -143,7 +154,7 @@ function Predict() {
   if (!runs.length) return <Panel><Empty>No trained VORTEX model is available on this server.</Empty></Panel>;
   // A new selection drops the previous answer, so a forecast on screen always belongs to the match and model selected above it.
   const change = (set: (v: string) => void) => (v: string) => { set(v); make.reset(); };
-  const chosen = runs.find((r) => r.runId === run), f = saved.data?.fixtures[0], made = make.data;
+  const chosen = runs.find((r) => r.runId === run), f = saved.data?.fixtures[0], made = make.data, joint = models.data.joint.find((r: any) => r.runId === run), fx = fixtures.data?.fixtures.find((x: any) => String(x.id) === match);
   const missing = [!match && 'a match', !run && 'a model'].filter(Boolean).join(' and ');
   return (
     <>
@@ -161,8 +172,10 @@ function Predict() {
         </div>
         {fixtures.error && <ErrorBox error={fixtures.error} />}
       </Panel>
-      <Panel title="2. Model" right={<span className="faint">Listed by code, not by quality</span>} pad={false}><ModelPicker runs={runs} value={run} onChange={change(setRun)} /></Panel>
-      <Panel title="3. Prediction">
+      <Panel title="2. Model" right={<span className="faint">Listed by code, not by quality</span>} pad={false}><ModelPicker runs={runs} joint={models.data.joint} value={run} onChange={change(setRun)} /></Panel>
+      {joint && <JointNotice />}
+      {joint && (fx ? <JointTeamPredict key={fx.id} fx={fx} run={joint} /> : <Panel title="3. Line-ups"><Empty>Select a match to build both line-ups.</Empty></Panel>)}
+      {!joint && <Panel title="3. Prediction">
         <div className="vx-go">
           <button className="primary" disabled={!match || !run || make.isPending || !getToken()} onClick={() => make.mutate({ sourceMatchId: Number(match), runId: run })}>
             {make.isPending ? 'Generating…' : chosen ? `Generate and save with ${chosen.model}` : 'Generate and save'}
@@ -177,7 +190,7 @@ function Predict() {
             <Prediction p={made.fixture.predictions.find((p: any) => p.runId === made.runId)} f={made.fixture} />
           </div>
         )}
-      </Panel>
+      </Panel>}
       {f && <Panel title={`Saved for this match: ${f.home} – ${f.away}`} pad={false}><PredictionRows f={f} /></Panel>}
     </>
   );
@@ -248,6 +261,7 @@ function Compare() {
           </table></div>
         )}
       </Panel>
+      {d.runs.some((r: any) => r.type.startsWith('Joint')) && <div className="notice">Of C5.0 Joint (experimental) only REAL predictions count here, and of several line-ups for a match the last one saved.</div>}
       {!picked.length ? <Panel><Empty>Select the models to compare.</Empty></Panel> : !d.commonMatches ? <Panel><Empty>There is no finished match with a verified result that all selected models predicted.</Empty></Panel> : (
         <>
           <div className="notice">
@@ -278,7 +292,7 @@ export default function Vortex() {
   const View = VIEWS[view][1];
   return (
     <>
-      <div className="notice">VORTEX Team forecasts total shots of each team and of the match. You choose the model; there is no default and no recommended one. All models are preliminary: line-ups, injuries and referee are not considered.</div>
+      <div className="notice">VORTEX Team forecasts total shots of each team and of the match. You choose the model; there is no default and no recommended one. All models are preliminary: injuries and referee are not considered, and only C5.0 Joint, which is experimental, uses line-ups.</div>
       <div className="tabs">{(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{VIEWS[k][0]}</button>)}</div>
       <View />
     </>

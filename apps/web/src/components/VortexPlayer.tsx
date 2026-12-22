@@ -5,6 +5,7 @@ import { api, getToken, qs } from '../api.ts';
 import { GROUP_NAME } from '../../../../packages/analytics/src/formations.ts';
 import LineupBuilder, { emptyDraft, problems, type Draft, type Side } from './LineupBuilder.tsx';
 import { Distribution } from './Matchup.tsx';
+import { Experimental, JointInfo, JointNotice, JointTeams } from './VortexJoint.tsx';
 import { Empty, ErrorBox, Loading, Pager, Panel, fmtDate, fmtNum } from './ui.tsx';
 
 // As in VORTEX Team, nothing here picks or recommends a model. The team forecast that is divided among the players is a second, separate choice.
@@ -57,7 +58,7 @@ function Players({ side, f, line, before, actual }: { side: Side; f: any; line: 
   );
 }
 
-function TeamSum({ side, name, f, actual, share }: { side: Side; name: string; f: any; actual?: number | null; share: boolean }) {
+function TeamSum({ side, name, f, actual, share, joint }: { side: Side; name: string; f: any; actual?: number | null; share: boolean; joint: boolean }) {
   return (
     <div className="vp-sum" data-sum={side}>
       <h3><span className={`${side}-c`}>{name}</span></h3>
@@ -65,8 +66,10 @@ function TeamSum({ side, name, f, actual, share }: { side: Side; name: string; f
         <tr><td>Eleven starters</td><td className="n">{f.starters.toFixed(2)}</td></tr>
         <tr><td>All substitutes together</td><td className="n">{f.substitutes.toFixed(2)} <span className="faint">({pctShort(f.substitutes / f.total)})</span></td></tr>
         <tr><td><b>Players in total</b></td><td className="n"><b>{f.total.toFixed(2)}</b></td></tr>
-        <tr><td>VORTEX Team forecast</td><td className="n">{f.team.expected.toFixed(2)} <span className="faint">80% {f.team.interval80.join('–')}</span></td></tr>
-        <tr><td>Difference</td><td className="n">{signed(f.difference)}</td></tr>
+        {joint ? <tr><td title="Players and team are one forecast, so they always add up">Team forecast, 80%</td><td className="n">{f.team.interval80.join('–')}</td></tr> : <>
+          <tr><td>VORTEX Team forecast</td><td className="n">{f.team.expected.toFixed(2)} <span className="faint">80% {f.team.interval80.join('–')}</span></td></tr>
+          <tr><td>Difference</td><td className="n">{signed(f.difference)}</td></tr></>}
+        {joint && <tr><td title="Strength of this eleven divided by the usual strength of the team's elevens. Above 1.00 the team is expected to shoot more than usual.">This eleven against the usual one</td><td className="n">{f.ratio.toFixed(2)}</td></tr>}
         {share && <tr><td title="Usual share of the team's shots of this eleven and the substitutes. 1.00 is the team's normal level.">Strength of this eleven</td><td className="n">{f.strength.toFixed(2)}</td></tr>}
         {actual != null && <tr className="vx-actual"><td><b>Actual team shots</b></td><td className="n"><b>{actual}</b></td></tr>}
       </tbody></table>
@@ -78,11 +81,12 @@ const LinePick = ({ line, onChange }: { line: number; onChange: (n: number) => v
   <div className="field"><label htmlFor="vp-line">Line</label><select id="vp-line" value={line} onChange={(e) => onChange(Number(e.target.value))}>{[...LINES, 5.5, 6.5].map((l) => <option key={l} value={l}>{l}</option>)}</select></div>
 );
 
-function Forecast({ f, home, away, line, before, actual, actualTeam }: { f: any; home: string; away: string; line: number; before?: Map<number, number>; actual?: any; actualTeam?: any }) {
+export function Forecast({ f, home, away, line, before, actual, actualTeam }: { f: any; home: string; away: string; line: number; before?: Map<number, number>; actual?: any; actualTeam?: any }) {
   const name = { home, away };
   return (
     <>
-      <div className="grid g2">{SIDES.map((s) => <TeamSum key={s} side={s} name={name[s]} f={f[s]} actual={actualTeam?.[s]} share={f[s].strength !== null} />)}</div>
+      {f.joint && <JointTeams f={f} home={home} away={away} actual={actualTeam} />}
+      <div className="grid g2">{SIDES.map((s) => <TeamSum key={s} side={s} name={name[s]} f={f[s]} actual={actualTeam?.[s]} share={f[s].strength !== null} joint={!!f.joint} />)}</div>
       {SIDES.map((s) => <div key={s}><h3 style={{ margin: '16px 0 6px' }}><span className={`${s}-c`}>{name[s]}</span></h3><Players side={s} f={f[s]} line={line} before={before} actual={actual} /></div>)}
     </>
   );
@@ -115,7 +119,7 @@ function RunInfo({ r }: { r: any }) {
   );
 }
 
-function PlayerModels({ runs, value, onChange }: { runs: any[]; value: string; onChange: (id: string) => void }) {
+function PlayerModels({ runs, joint, value, onChange }: { runs: any[]; joint: any[]; value: string; onChange: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="table-wrap"><table className="dense vx-models">
@@ -127,6 +131,13 @@ function PlayerModels({ runs, value, onChange }: { runs: any[]; value: string; o
           <td className="mono">{r.version}</td><td>{r.mode === 'share' ? 'yes' : 'no, shown for comparison only'}</td><td>{r.training.matches} matches to {fmtDate(r.training.trained_until, false)}</td><td className="mono">{short(r.runId)}</td>
         </tr>,
         open === r.runId && <tr key={`${r.runId}-d`} className="mu-open"><td colSpan={6}><RunInfo r={r} /></td></tr>,
+      ])}{joint.flatMap((r) => [
+        <tr key={r.runId} className={`clickable ${value === r.runId ? 'vx-on' : ''}`} onClick={() => onChange(r.runId)}>
+          <td><label className="vx-pick" onClick={(e) => e.stopPropagation()}><input type="radio" name="vp-run" value={r.runId} checked={value === r.runId} onChange={() => onChange(r.runId)} /> <b>{r.model}</b> {r.name}</label> <Experimental /></td>
+          <td><button className="mu-toggle" aria-expanded={open === r.runId} onClick={(e) => { e.stopPropagation(); setOpen(open === r.runId ? null : r.runId); }}>{open === r.runId ? '▾' : '▸'} Details</button></td>
+          <td className="mono">{r.version}</td><td>no, it forecasts the teams itself</td><td>{r.training.matches} matches to {fmtDate(r.training.trained_until, false)}</td><td className="mono">{short(r.runId)}</td>
+        </tr>,
+        open === r.runId && <tr key={`${r.runId}-d`} className="mu-open"><td colSpan={6}><JointInfo r={r} /></td></tr>,
       ])}</tbody>
     </table></div>
   );
@@ -135,7 +146,10 @@ function PlayerModels({ runs, value, onChange }: { runs: any[]; value: string; o
 // ---------------------------------------------------------------- new prediction
 type Kind = 'TEST' | 'REAL';
 const KIND: Record<Kind, string> = { TEST: 'Only trying something out. Can be deleted at any time.', REAL: 'Counts as a forecast. Can be deleted only until kickoff.' };
-const KindTag = ({ kind }: { kind: Kind }) => <span className={`vp-kind vp-${kind.toLowerCase()}`} title={KIND[kind]}>{kind}</span>;
+export const KindTag = ({ kind }: { kind: Kind }) => <span className={`vp-kind vp-${kind.toLowerCase()}`} title={KIND[kind]}>{kind}</span>;
+
+/** Every list that a new or deleted prediction can change, on both VORTEX pages. */
+const refresh = (client: ReturnType<typeof useQueryClient>) => { for (const k of ['vp-saved', 'vp-comparison', 'vortex-saved', 'vortex-comparison']) client.invalidateQueries({ queryKey: [k] }); };
 
 /** Save always asks for the type. Neither is preselected, because it cannot be changed later. */
 function SaveDialog({ match, onClose, onSave }: { match: string; onClose: () => void; onSave: (kind: Kind) => void }) {
@@ -154,8 +168,10 @@ const toLineup = (d: Draft) => ({ formation: d.formation, starters: d.places.map
 
 function Predict({ models }: { models: any }) {
   const client = useQueryClient();
-  const [league, setLeague] = useState(''), [match, setMatch] = useState(''), [run, setRun] = useState(''), [team, setTeam] = useState(''), [line, setLine] = useState(1.5), [choosing, setChoosing] = useState(false);
+  const [league, setLeague] = useState(''), [match, setMatch] = useState(''), [run, setRun] = useState(''), [chosenTeam, setTeam] = useState(''), [line, setLine] = useState(1.5), [choosing, setChoosing] = useState(false);
   const [drafts, setDrafts] = useState<Record<Side, Draft>>({ home: emptyDraft(), away: emptyDraft() });
+  // C5.0 forecasts the teams itself, so it is the team model as well.
+  const joint = models.joint.some((r: any) => r.runId === run), team = joint ? run : chosenTeam;
   const fixtures = useQuery({ queryKey: ['vp-fixtures', league], enabled: !!league, queryFn: () => api(`/api/vortex-player/fixtures${qs({ competitionId: league })}`) });
   const fx = fixtures.data?.fixtures.find((f: any) => String(f.id) === match);
   const todo = SIDES.flatMap((s) => (problems(drafts[s]).length ? [`the ${s} line-up`] : []));
@@ -170,7 +186,7 @@ function Predict({ models }: { models: any }) {
   const before = prev ? new Map<number, number>(SIDES.flatMap((s) => prev.forecast[s].players.map((p: any) => [p.playerId, p.expected]))) : undefined;
   const save = useMutation({
     mutationFn: (b: any) => api('/api/admin/vortex-player/predictions', { method: 'POST', admin: true, body: b }),
-    onSuccess: () => { client.invalidateQueries({ queryKey: ['vp-saved'] }); client.invalidateQueries({ queryKey: ['vp-comparison'] }); },
+    onSuccess: () => refresh(client),
   });
   const key = JSON.stringify(body);
   useEffect(() => { save.reset(); setChoosing(false); }, [key]);    // eslint-disable-line react-hooks/exhaustive-deps
@@ -194,9 +210,9 @@ function Predict({ models }: { models: any }) {
         ))}</div>}
       </Panel>
       <Panel title="3. Models" right={<span className="faint">Listed by code, not by quality</span>} pad={false}>
-        <PlayerModels runs={models.runs} value={run} onChange={setRun} />
-        <div className="vp-team"><div className="field"><label htmlFor="vp-team">Team forecast to divide among the players (VORTEX Team)</label>
-          <select id="vp-team" value={team} onChange={(e) => setTeam(e.target.value)}><option value="">Select…</option>{models.teamRuns.map((r: any) => <option key={r.runId} value={r.runId}>{r.model} {r.name} · {r.version} · {short(r.runId)}</option>)}</select></div></div>
+        <PlayerModels runs={models.runs} joint={models.joint} value={run} onChange={setRun} />
+        {joint ? <div className="vp-team"><JointNotice /></div> : <div className="vp-team"><div className="field"><label htmlFor="vp-team">Team forecast to divide among the players (VORTEX Team)</label>
+          <select id="vp-team" value={team} onChange={(e) => setTeam(e.target.value)}><option value="">Select…</option>{models.teamRuns.map((r: any) => <option key={r.runId} value={r.runId}>{r.model} {r.name} · {r.version} · {short(r.runId)}</option>)}</select></div></div>}
       </Panel>
       <Panel title="4. Prediction" right={<LinePick line={line} onChange={setLine} />}>
         <div className="vx-go">
@@ -228,7 +244,7 @@ function DeleteDialog({ p, onClose, onDeleted }: { p: any; onClose: () => void; 
   const del = useMutation({
     mutationFn: () => api(`/api/admin/vortex-player/predictions/${p.id}`, { method: 'DELETE', admin: true }),
     onSuccess: () => onDeleted(p.id),
-    onSettled: () => { client.invalidateQueries({ queryKey: ['vp-saved'] }); client.invalidateQueries({ queryKey: ['vp-comparison'] }); },
+    onSettled: () => refresh(client),
   });
   useEffect(() => { box.current?.showModal(); }, []);
   return (
@@ -237,7 +253,7 @@ function DeleteDialog({ p, onClose, onDeleted }: { p: any; onClose: () => void; 
       <p>Only this prediction is deleted, from the database. This cannot be undone. Its number, type and the time are kept in the deletion log.</p>
       <table className="dense"><tbody>
         <tr><td>Type</td><td><KindTag kind={p.kind} /></td></tr><tr><td>Match</td><td><b>{p.home} – {p.away}</b></td></tr><tr><td>Kickoff</td><td>{fmtDate(p.kickoffAt)}</td></tr>
-        <tr><td>Models</td><td>{p.model.model} {p.model.name} + {p.teamModel.model} {p.teamModel.name}</td></tr><tr><td>Saved</td><td>{fmtDate(p.predictedAt)}</td></tr>
+        <tr><td>Models</td><td>{p.model.model} {p.model.name}{p.model.runId !== p.teamModel.runId && ` + ${p.teamModel.model} ${p.teamModel.name}`}</td></tr><tr><td>Saved</td><td>{fmtDate(p.predictedAt)}</td></tr>
       </tbody></table>
       {p.status === 'scored' && <p>Its result is known, so deleting it also changes the {p.kind} scores in Compare models.</p>}
       {del.error && <ErrorBox error={del.error} />}
@@ -270,7 +286,7 @@ function Saved({ models }: { models: any }) {
             <thead><tr><th>No.</th><th>Type</th><th>Kickoff</th><th>Match</th><th>Formations</th><th>Player model</th><th>Team model</th><th>Saved</th><th className="n">Players in total</th><th className="n">Team forecast</th><th className="n">Actual</th><th>Status</th><th /><th /></tr></thead>
             <tbody>{q.data.predictions.flatMap((p: any) => [
               <tr key={p.id} data-prediction={p.id}><td>{p.id}</td><td><KindTag kind={p.kind} /></td><td>{fmtDate(p.kickoffAt)}</td><td>{p.home} – {p.away}</td><td>{p.lineups.home.formation} / {p.lineups.away.formation}</td>
-                <td title={p.model.runId}><b>{p.model.model}</b> {p.model.name}{!p.model.available && <span className="prov">retired</span>}</td><td title={p.teamModel.runId}><b>{p.teamModel.model}</b> {p.teamModel.name}</td><td>{fmtDate(p.predictedAt)}</td>
+                <td title={p.model.runId}><b>{p.model.model}</b> {p.model.name}{!p.model.available && <span className="prov">retired</span>}{p.forecast.joint && <> <Experimental /></>}</td><td title={p.teamModel.runId}>{p.forecast.joint ? <span className="faint">the same model</span> : <><b>{p.teamModel.model}</b> {p.teamModel.name}</>}</td><td>{fmtDate(p.predictedAt)}</td>
                 <td className="n">{SIDES.map((s) => p.forecast[s].total.toFixed(1)).join(' / ')}</td><td className="n">{SIDES.map((s) => p.forecast[s].team.expected.toFixed(1)).join(' / ')}</td><td className="n">{p.actualTeam ? SIDES.map((s) => p.actualTeam[s]).join(' / ') : '—'}</td>
                 <td><span className={`chip ${STATUS[p.status][0]}`}>{STATUS[p.status][1]}</span></td>
                 <td><button className="mu-toggle" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? '▾' : '▸'} Players</button></td>
@@ -294,7 +310,7 @@ function Compare({ models }: { models: any }) {
   if (q.error) return <ErrorBox error={q.error} />;
   // While the other type loads, the numbers of the first one are not shown under its name.
   if (q.isLoading || q.data.kind !== kind) return <Loading />;
-  const d = q.data, label = (p: any) => `${p.model.model} + ${p.teamModel.model}`, of = (k: string) => d.pairs.find((p: any) => p.key === k);
+  const d = q.data, label = (p: any) => p.model.runId === p.teamModel.runId ? `${p.model.model} ${p.model.name} (experimental)` : `${p.model.model} + ${p.teamModel.model}`, of = (k: string) => d.pairs.find((p: any) => p.key === k);
   const scores = d.pairs.flatMap((p: any) => d.scores.filter((s: any) => s.key === p.key && s.players));
   return (
     <>
@@ -323,6 +339,36 @@ function Compare({ models }: { models: any }) {
   );
 }
 
+/** VORTEX Team with C5.0: the line-ups it needs, its forecast and saving. Without both line-ups there is no forecast. */
+export function JointTeamPredict({ fx, run }: { fx: any; run: any }) {
+  const client = useQueryClient(), [drafts, setDrafts] = useState<Record<Side, Draft>>({ home: emptyDraft(), away: emptyDraft() }), [choosing, setChoosing] = useState(false), [line, setLine] = useState(1.5);
+  const todo = SIDES.filter((s) => problems(drafts[s]).length), ids = (s: Side) => new Set(drafts[s].places.flatMap((p) => (p.player ? [p.player.playerId] : [])));
+  const body = todo.length ? null : { sourceMatchId: fx.id, runId: run.runId, teamRunId: run.runId, lineups: { home: toLineup(drafts.home), away: toLineup(drafts.away) } };
+  const q = useQuery({ queryKey: ['vp-forecast', body], enabled: !!body, retry: false, queryFn: () => api('/api/vortex-player/forecast', { method: 'POST', body }) }), now = body && !q.error ? q.data : null;
+  const save = useMutation({ mutationFn: (b: any) => api('/api/admin/vortex-player/predictions', { method: 'POST', admin: true, body: b }), onSuccess: () => refresh(client) }), key = JSON.stringify(body);
+  useEffect(() => { save.reset(); setChoosing(false); }, [key]);    // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Panel title="3. Line-ups" right={<span className="faint">Both are required by C5.0 Joint</span>}>
+        <div className="vp-two">{SIDES.map((s) => <LineupBuilder key={s} side={s} teamId={fx[`${s}_id`]} team={fx[s]} draft={drafts[s]} taken={ids(s === 'home' ? 'away' : 'home')} onChange={(d) => setDrafts((x) => ({ ...x, [s]: d }))} />)}</div>
+      </Panel>
+      <Panel title="4. Prediction" right={<LinePick line={line} onChange={setLine} />}>
+        <div className="vx-go">
+          <button className="primary" disabled={!now || save.isPending || !getToken()} onClick={() => setChoosing(true)}>{save.isPending ? 'Saving…' : 'Save…'}</button>
+          <span className="muted">{todo.length ? `Complete ${todo.map((s) => `the ${s} line-up`).join(' and ')}. Without both there is no forecast.` : !getToken() ? <>The forecast below is not saved. Saving needs the admin token. Enter it in <Link className="link" to="/settings">Settings</Link>.</>
+            : 'Save asks for TEST or REAL and stores the forecast with both line-ups; neither can be changed afterwards.'}</span>
+        </div>
+        {choosing && now && <SaveDialog match={`${fx.home} – ${fx.away}`} onClose={() => setChoosing(false)} onSave={(kind) => { setChoosing(false); save.mutate({ ...body, kind }); }} />}
+        {save.error && <div style={{ marginTop: 12 }}><ErrorBox error={save.error} /></div>}
+        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id}. It is listed here and under VORTEX Player.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.`}</div>}
+        {body && q.error && <div style={{ marginTop: 12 }}><ErrorBox error={q.error} /></div>}
+        {body && !q.error && !now && <Loading />}
+        {now && <div style={{ marginTop: 14 }}><Forecast f={now.forecast} home={fx.home} away={fx.away} line={line} /></div>}
+      </Panel>
+    </>
+  );
+}
+
 const VIEWS = { predict: 'New prediction', saved: 'Saved predictions', compare: 'Compare models' } as const;
 
 export default function VortexPlayer() {
@@ -333,7 +379,7 @@ export default function VortexPlayer() {
   const leagues = Object.fromEntries(q.data.competitions.map((c: any) => [c.id, c.name])), models = { ...q.data, runs: q.data.runs.map((r: any) => ({ ...r, leagues })) };
   return (
     <>
-      <div className="notice">VORTEX Player forecasts the total shots of each starter in the two line-ups you build. You choose both models; there is no default and no recommended one. All models are preliminary and trained on 2026/27 only.</div>
+      <div className="notice">VORTEX Player forecasts the total shots of each starter in the two line-ups you build. You choose the models; there is no default and no recommended one. C5.0 Joint is one model for teams and players and needs no second choice. All models are preliminary and trained on 2026/27 only.</div>
       <div className="tabs">{(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{VIEWS[k]}</button>)}</div>
       {/* Kept while another view is open, so that a half-built line-up is not lost. */}
       <div className="vp-keep" hidden={view !== 'predict'}><Predict models={models} /></div>

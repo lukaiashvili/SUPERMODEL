@@ -1,0 +1,126 @@
+{
+ "name": "vortex-joint",
+ "specification": {
+  "version": "1.0",
+  "approved": "2026-12-22",
+  "sha256": "d5938a1558ea1feff89f3faa0940e4374c6ba21450460aa59b77c5160c6ab3e3"
+ },
+ "written_at": "2026-12-22T21:53:01+00:00",
+ "written_before": "any model of vortex-joint was scored, on real or synthetic matches (three trial seasons with indices from 9000 on tested the code)",
+ "data": {
+  "season": "2026/2027",
+  "matches": 714,
+  "player_snapshot": "2595d877fb53990b",
+  "team_snapshot": "a928930f410d9f2b",
+  "primary_matches": 382,
+  "secondary_matches": 622
+ },
+ "models": {
+  "T0": "Poisson(M), independent sides, Multinomial",
+  "X1": "NB2(M, alpha), copula, Multinomial",
+  "T1": "NB2(M, alpha), copula, DirMult",
+  "A1": "T1 with mu = M R^0.25",
+  "T2": "T1 with mu = M R",
+  "X4": "A1 with independent sides",
+  "T3": "A1 with a shared gamma tempo instead of the copula",
+  "X2": "A1 with Poisson-lognormal and latent rho, sigma^2 = log(1 + alpha)",
+  "X3": "X2 with mu = M R^e, e estimated",
+  "C5.0": "own team means, e, sigma, rho, DirMult"
+ },
+ "priors": {
+  "e": "Beta(2,2)",
+  "e_sensitivity": [
+   "normal",
+   "normal01",
+   "beta22",
+   "beta24",
+   "uniform"
+  ],
+  "sigma": "HalfNormal(0.3)",
+  "rho": "tanh(r), r ~ N(0, 0.75^2)",
+  "rho_sensitivity": [
+   "narrow: N(0, 0.3^2) on (-1, 1)"
+  ],
+  "phi": "log phi ~ N(4, 1)",
+  "omega": "Uniform(0, 1)",
+  "beta_league": "N(b0, 0.25^2), b0 ~ N(2.5, 1)",
+  "home_league": "N(h0, tau_h^2), h0 ~ N(0, 0.5^2)",
+  "attack_concession": "N(0, tau^2)"
+ },
+ "grid": {
+  "members": "tau = 1/sqrt(2 a), tau_h = 1/sqrt(2 h)",
+  "a": [
+   1,
+   3,
+   10,
+   30,
+   100
+  ],
+  "h": [
+   22,
+   200
+  ],
+  "default": "10/22",
+  "choice": "best negative binomial likelihood of the means of earlier weeks' forecasts, dispersion fitted to them (matchup.pick, the rule of C4)"
+ },
+ "synthetic": {
+  "seed": 20261222,
+  "numbers": "SeedSequence([seed, part, index]); part 1 recovery, part 2 false wins",
+  "recovery": {
+   "seasons": 100,
+   "truth": {
+    "sigma": 0.247,
+    "rho": -0.55,
+    "phi": 87,
+    "e": "drawn from Beta(2,2)",
+    "effects": "drawn from their priors, grid member 10/200, known to the fit"
+   },
+   "limits": {
+    "coverage_90": [
+     0.84,
+     0.96
+    ],
+    "sigma_bias": 0.01,
+    "rho_bias": 0.05,
+    "phi_bias_relative": 0.1
+   },
+   "bias": "mean over seasons of posterior mean minus truth",
+   "coverage": "for e, sigma, rho and phi each"
+  },
+  "false_win": {
+   "seasons": 400,
+   "truth": "A1: alpha 0.063, rho_c -0.25, phi 87, team effects drawn from the priors of member 30/200",
+   "procedure": "full weekly refit of C4 and C5.0, primary matches",
+   "event": "C5.0 has the better joint log score of the starters and the two-sided sign flip over weeks has p <= 0.05",
+   "limit": 0.05
+  }
+ },
+ "numerical": {
+  "pmf_sum": 1e-09,
+  "sum_of_means": 1e-09,
+  "nodes_40_vs_80": 1e-08,
+  "starts": 10,
+  "log_posterior_spread": 0.0001,
+  "failed_fits": 0
+ },
+ "calibration": {
+  "team_and_starters_80": [
+   0.75,
+   0.85
+  ],
+  "team_95": [
+   0.92,
+   0.98
+  ],
+  "team_bias_shots": 0.4,
+  "players": "5 groups of equal size by expected shots, each within 10%",
+  "coverage": "randomized PIT, the average of 200 draws"
+ },
+ "gates": {
+  "G2": "team CRPS, C5.0 against C4, primary: at most +1%",
+  "G3": "player CRPS, C5.0 against C4-P3, primary: at most +0.5%",
+  "G4": "joint log score of a side's 11 starters not worse than C4-P3 (independent players), and calibration passed",
+  "G5": "two consecutive full shadow weeks on time and without errors"
+ },
+ "minutes": "off; kept only if the player CRPS of the same model improves by at least 0.1% and the 95% interval excludes 0"
+}

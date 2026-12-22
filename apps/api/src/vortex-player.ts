@@ -7,9 +7,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkLineup, forecastSide, LineupError, loadPlayerRuns, PLAYER_MARKET, type Lineup, type PlayerRun, type SideForecast } from '@fa/analytics/src/vortex-player.ts';
+import { forecastJoint, JointNotCovered, type JointForecast } from '@fa/analytics/src/vortex-joint.ts';
 import { loadVortexRuns, NotCovered, predictVortex, scoreForecasts, type VortexRun } from '@fa/analytics/src/vortex.ts';
 import { getPool, withTransaction } from '@fa/db';
 import { availableRuns, VortexError } from './vortex.ts';
+import { availableJointRuns, JOINT_CODE, JOINT_RUNS, jointIdentity } from './vortex-joint.ts';
 
 const source = (files: string[]) => files.map((f) => fs.readFileSync(fileURLToPath(import.meta.resolve(`@fa/analytics/src/${f}`)), 'utf8').replace(/\r\n/g, '\n')).join('\n');
 const PLAYER_CODE = source(['vortex-player.ts', 'formations.ts']);
@@ -30,6 +32,7 @@ export const availablePlayerRuns = () => ({
   market: PLAYER_MARKET, competitions: availableRuns().competitions,
   runs: RUNS.map(({ runId, run: r }) => ({ runId, model: r.model, version: r.version, name: r.name, about: r.about, mode: r.mode, settings: r.settings, training: r.training, test: r.evaluation, createdAt: r.provenance.created_at })),
   teamRuns: availableRuns().runs.map((r) => ({ runId: r.runId, model: r.model, version: r.version, name: r.name, type: r.type })),
+  joint: availableJointRuns(),
 });
 
 // ---------------------------------------------------------------- squads
@@ -86,8 +89,17 @@ const pick = <T extends { runId: string }>(runs: T[], id: string, what: string):
   return r;
 };
 
-async function compute(q: Request): Promise<{ run: PlayerRun; team: VortexRun; fixture: any; lineups: Lineups; forecast: Record<Side, SideResult> }> {
-  const run = pick(RUNS, q.runId, 'Player model run'), team = pick(TEAM_RUNS, q.teamRunId, 'Team model run'), db = getPool();
+/** joint: only in forecasts of C5.0, which is the player model and the team model at once. inputs stay in the archive and are not sent to the page. */
+export type Forecast = Record<Side, SideResult> & { joint?: { total: JointForecast['total']; inputs?: JointForecast['inputs'] } };
+const shown = ({ joint, ...sides }: Forecast): Forecast => (joint ? { ...sides, joint: { total: joint.total } } : sides) as Forecast;
+/** A model as the archive keeps it. */
+interface Archived { sha: string; version: string; trainedUntil: string; text: string; code: string }
+const archived = (r: PlayerRun | VortexRun, code: string): Archived => ({ sha: identity(r.text, code), version: r.run.version, trainedUntil: r.run.training.trained_until, text: r.text, code });
+
+async function compute(q: Request): Promise<{ models: [player: Archived, team: Archived]; fixture: any; lineups: Lineups; forecast: Forecast }> {
+  const joint = JOINT_RUNS.find((r) => r.runId === q.runId), db = getPool();
+  if (q.runId !== q.teamRunId && JOINT_RUNS.some((r) => r.runId === q.runId || r.runId === q.teamRunId)) throw new VortexError(400, 'C5.0 Joint forecasts teams and players together and is not combined with another model. Nothing was predicted.');
+  const run = joint ? null : pick(RUNS, q.runId, 'Player model run'), team = joint ? null : pick(TEAM_RUNS, q.teamRunId, 'Team model run');
   const fixture = (await db.query(`SELECT ${FIXTURE}, (${OPEN}) AS open FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.source_match_id = $1`, [q.sourceMatchId])).rows[0];
   if (!fixture) throw new VortexError(404, 'This match is not in the season calendar.');
   if (!fixture.open) throw new VortexError(409, 'This match has started or is not open for predictions. Predictions are made only before kickoff.');
@@ -102,16 +114,23 @@ async function compute(q: Request): Promise<{ run: PlayerRun; team: VortexRun; f
     const people = new Map<number, any>((await db.query(detail(`SELECT p.id AS player_id FROM players p WHERE p.source = 'whoscored' AND p.source_id = ANY($1::int[])`, 'w.id'), [ids])).rows.map((r) => [r.id, r]));
     const unknown = ids.filter((id) => !people.has(id));
     if (unknown.length) throw new LineupError(`Unknown player ${unknown.join(', ')}`);
+    const named = <T extends { playerId: number }>(p: T) => { const w = people.get(p.playerId); return { ...p, name: w.name as string, lastTeamId: w.last_team_id as number | null, lastTeam: w.last_team as string | null, lastPlayedAt: w.last_played_at as Date | null }; };
+    if (joint) {
+      const { home, away, total, inputs } = forecastJoint(joint, fixture.competition_id, { home: fixture.home_id, away: fixture.away_id }, lineups), side = (s: typeof home) => ({ ...s, difference: 0, players: s.players.map(named) });
+      const m: Archived = { sha: jointIdentity(joint), version: joint.run.version, trainedUntil: joint.run.training.trained_until, text: joint.text, code: JOINT_CODE };
+      return { models: [m, m], fixture, lineups, forecast: { home: side(home), away: side(away), joint: { total, inputs } } };
+    }
+    if (!run || !team) throw new Error('no model');
     const teams = predictVortex(team.run, fixture.competition_id, fixture.home_id, fixture.away_id);
     const forecast = Object.fromEntries(SIDES.map((s) => {
       const t = teams[s], f = forecastSide(run.run, s === 'home' ? fixture.home_id : fixture.away_id, t.expected, lineups[s]);
       return [s, { ...f, team: { expected: t.expected, ...t.forecast }, difference: f.total - t.expected,
-        players: f.players.map((p) => { const w = people.get(p.playerId); return { ...p, name: w.name, lastTeamId: w.last_team_id, lastTeam: w.last_team, lastPlayedAt: w.last_played_at }; }) }];
+        players: f.players.map(named) }];
     })) as Record<Side, SideResult>;
-    return { run, team, fixture, lineups, forecast };
+    return { models: [archived(run, PLAYER_CODE), archived(team, TEAM_CODE)], fixture, lineups, forecast };
   } catch (e) {
     if (e instanceof LineupError) throw new VortexError(400, `${e.message}.`);
-    if (e instanceof NotCovered) throw new VortexError(409, `${e.message}. Nothing was predicted and no other model was used.`);
+    if (e instanceof NotCovered || e instanceof JointNotCovered) throw new VortexError(409, `${e.message}. Nothing was predicted and no other model was used.`);
     throw e;
   }
 }
@@ -119,17 +138,16 @@ async function compute(q: Request): Promise<{ run: PlayerRun; team: VortexRun; f
 /** A forecast that is shown but not saved. */
 export async function previewPlayers(q: Request) {
   const { fixture, lineups, forecast } = await compute(q);
-  return { fixture, lineups, forecast, runId: q.runId, teamRunId: q.teamRunId };
+  return { fixture, lineups, forecast: shown(forecast), runId: q.runId, teamRunId: q.teamRunId };
 }
 
 export async function savePlayers(q: Request & { kind: Kind }) {
-  const { run, team, fixture, lineups, forecast } = await compute(q);
-  const sha = identity(run.text, PLAYER_CODE), teamSha = identity(team.text, TEAM_CODE);
+  const { models, fixture, lineups, forecast } = await compute(q), [{ sha }, { sha: teamSha }] = models;
   try {
     const r = await withTransaction(async (c) => {
       await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
-      for (const [id, m, code] of [[sha, run, PLAYER_CODE], [teamSha, team, TEAM_CODE]] as const)
-        await c.query('INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [id, m.run.version, m.run.training.trained_until, m.text, code]);
+      for (const m of models)
+        await c.query('INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [m.sha, m.version, m.trainedUntil, m.text, m.code]);
       const made = await c.query(`INSERT INTO vortex_player_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, team_model_sha256, lineups, forecast, kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
         ON CONFLICT (source, source_match_id, model_sha256, team_model_sha256, lineups_sha256) DO NOTHING RETURNING id`, [fixture.id, fixture.home_id, fixture.away_id, sha, teamSha, JSON.stringify(lineups), JSON.stringify(forecast), q.kind]);
       const id = made.rows[0]?.id ?? (await c.query(`SELECT id FROM vortex_player_predictions WHERE source_match_id = $1 AND model_sha256 = $2 AND team_model_sha256 = $3 AND lineups = $4::jsonb`, [fixture.id, sha, teamSha, JSON.stringify(lineups)])).rows[0]?.id;
@@ -190,14 +208,14 @@ async function stored(where: string, params: unknown[]) {
   return rows.map((r) => {
     const a = actual.get(r.source_match_id);
     const status: Status = !a ? 'waiting' : r.pre_match !== true ? 'kickoff_unclear' : a.ok ? 'scored' : 'unverified';
-    const sides = r.forecast as Record<Side, SideResult>;
+    const sides = shown(r.forecast as Forecast);
     return {
       id: r.id as number, matchId: r.source_match_id as number, competitionId: r.competition_id as number, kickoffAt: r.kickoff_at as Date, home: r.home as string, away: r.away as string, predictedAt: r.predicted_at as Date, status,
       kind: r.kind as Kind, deletable: r.kind === 'TEST' || r.open === true,    // for the button only; the database checks again
       lineupsSha256: r.lineups_sha256 as string, lineups: r.lineups as Lineups, forecast: sides, actualTeam: status === 'scored' ? a!.team : null,
       // Only for a finished match. A selected player who did not start is marked and never scored: the forecast was for a starter.
       actual: status === 'scored' ? Object.fromEntries(SIDES.flatMap((s) => sides[s].players.map((p) => [p.playerId, a!.players.get(p.playerId) ?? { shots: null, started: false, played: false, minutes: null }]))) as Record<string, Actual> : null,
-      model: { runId: r.run_id as string, model: r.model as string, version: r.version as string, name: r.model_name as string, available: RUNS.some((x) => x.runId === r.run_id) },
+      model: { runId: r.run_id as string, model: r.model as string, version: r.version as string, name: r.model_name as string, available: [...RUNS, ...JOINT_RUNS].some((x) => x.runId === r.run_id) },
       teamModel: { runId: r.team_run_id as string, model: r.team_model as string, version: r.team_version as string, name: r.team_model_name as string },
     };
   });
