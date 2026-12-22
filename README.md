@@ -90,6 +90,8 @@ Development with hot reload: run `npm run dev:api` and `npm run dev:web` (http:/
 Other ways to import:
 - `npm run import:file -- capture.json` imports a saved `{payload, meta}` file.
 - `npm run reprocess -- 1983546` rebuilds a match from its stored raw payload, with no source access.
+- `npm run stats:check` compares the `canonical_team_stats` / `canonical_player_stats` views with the stored values, the events and WhoScored's calendar, league by league (read-only).
+  `-- --sql` prints the same check for `psql`.
 - Local development only: with `LOCAL_CAPTURE=true`, a loopback-only endpoint `/api/local/capture` and a `/capture-receiver` page are enabled. Browsers can block public pages from calling `localhost`, and these let the capture go through a local page instead. Never set this on Railway.
 
 ## Railway deployment
