@@ -1,8 +1,8 @@
-// VORTEX Player. Reading and calculating are public like the rest of the site; saving writes to the archive and needs the admin token.
+// VORTEX Player. Reading and calculating are public like the rest of the site; saving to and deleting from the archive need the admin token.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { POSITIONS, type Position } from '@fa/analytics/src/formations.ts';
-import { availablePlayerRuns, comparePlayers, playerFixtures, previewPlayers, savedPlayers, savePlayers, searchPlayers, squad } from '../vortex-player.ts';
+import { availablePlayerRuns, comparePlayers, deletePlayers, playerFixtures, previewPlayers, savedPlayers, savePlayers, searchPlayers, squad } from '../vortex-player.ts';
 
 const id = z.coerce.number().int().positive().max(2_147_483_647);
 const runId = z.string().regex(/^[0-9a-f]{64}$/, 'must be a full model run ID');
@@ -36,4 +36,6 @@ export async function vortexPlayerAdminRoutes(app: FastifyInstance) {
     const r = await savePlayers(request.parse(req.body));
     return reply.status(r.created ? 201 : 200).send(r);
   });
+  // One prediction per request, named by its number. There is no route for several.
+  app.delete('/vortex-player/predictions/:id', async (req) => deletePlayers(z.object({ id }).parse(req.params).id));
 }

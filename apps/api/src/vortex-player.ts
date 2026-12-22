@@ -143,6 +143,21 @@ export async function savePlayers(q: Request) {
   }
 }
 
+/** Deletes exactly one saved prediction. The database decides whether that is allowed; its refusal is passed on as it is. */
+export async function deletePlayers(id: number) {
+  try {
+    const n = await withTransaction(async (c) => {
+      await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
+      return (await c.query('DELETE FROM vortex_player_predictions WHERE id = $1', [id])).rowCount;
+    });
+    if (!n) throw new VortexError(404, `Prediction ${id} does not exist. It may already have been deleted.`);
+    return { deleted: id };
+  } catch (e) {
+    if ((e as { code?: string }).code === 'P0001') throw new VortexError(409, `Not deleted: ${(e as Error).message}`);
+    throw e;
+  }
+}
+
 // ---------------------------------------------------------------- archive
 /** waiting: not played or not imported. unverified: its shot data failed the completeness check. kickoff_unclear: not provably before kickoff. */
 type Status = 'waiting' | 'scored' | 'unverified' | 'kickoff_unclear';
