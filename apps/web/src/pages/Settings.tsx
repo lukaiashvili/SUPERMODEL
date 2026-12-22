@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, getToken, TOKEN_KEY } from '../api.ts';
 import { TopBar } from '../App.tsx';
+import { FullBackup } from '../components/FullBackup.tsx';
 import { ErrorBox, Loading, Panel, Status, fmtDate, fmtNum } from '../components/ui.tsx';
 
 export default function Settings() {
@@ -27,6 +28,7 @@ export default function Settings() {
             </div>
             {msg && <p>{msg}</p>}
           </Panel>
+          <FullBackup />
           <Panel title="System">
             {sys.isLoading ? <Loading /> : sys.error ? <ErrorBox error={sys.error} /> : (
               <table className="dense"><tbody>

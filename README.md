@@ -131,3 +131,17 @@ calendar and which have none.
 ## Status
 
 See `docs/STATUS.md`.
+
+## Full backup to your own computer
+
+**Settings → Download Full Backup** makes one AES-256 encrypted ZIP with the whole Production database, the code with its Git history, migrations, local `.env` files and the variables of every Railway service. The work is done by a small Windows helper in [`tools/argus-backup`](tools/argus-backup), not by the web service: the site only starts it and shows its progress, and never receives the password, a secret or the archive.
+
+Install it once on the computer that has this repository, Node.js 22+, a signed-in Railway CLI with an SSH key registered at Railway, and PostgreSQL 18 (for the automatic restore test):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\argus-backup\install.ps1
+```
+
+Run it again after a change in `tools/argus-backup`; `-Uninstall` removes it. Backups are saved in `%USERPROFILE%\ARGUS-backups` as `ARGUS_BACKUP_YYYY-MM-DD_vVERSION.zip` (`_2`, `_3` for more on the same day). A file gets that name only after it was reopened with the password, every checksum matched, and the database in it was restored into a temporary local PostgreSQL and compared with Production.
+
+To open one, double-click `OPEN-BACKUP.cmd` in the same folder; Windows Explorer's own "Extract All" cannot open AES-256 ZIPs. How to restore on another computer: [`tools/argus-backup/restore/RESTORE.md`](tools/argus-backup/restore/RESTORE.md), which is also inside every backup. A lost password cannot be recovered.
