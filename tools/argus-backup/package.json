@@ -1,0 +1,16 @@
+{
+  "name": "argus-backup-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Windows helper behind the Download Full Backup button: collects, encrypts and verifies one ZIP on the owner's own computer",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@zip.js/zip.js": "2.28.0"
+  }
+}
