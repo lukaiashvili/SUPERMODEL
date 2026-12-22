@@ -27,8 +27,8 @@ export async function vortexPlayerRoutes(app: FastifyInstance) {
   app.get('/vortex-player/predictions', async (req) =>
     savedPlayers(z.object({ id: id.optional(), matchId: id.optional(), competitionId: id.optional(), page: z.coerce.number().int().min(1).max(10_000).default(1) }).parse(req.query)));
   app.get('/vortex-player/comparison', async (req) => {
-    const q = z.object({ pairs: z.string().max(4000).optional(), competitionId: id.optional() }).parse(req.query);
-    return comparePlayers(q.pairs ? z.array(z.string().regex(/^[0-9a-f]{64}:[0-9a-f]{64}$/)).max(20).parse([...new Set(q.pairs.split(','))]) : [], q.competitionId);
+    const q = z.object({ pairs: z.string().max(4000).optional(), competitionId: id.optional(), kind: z.enum(['REAL', 'TEST']).default('REAL') }).parse(req.query);
+    return comparePlayers(q.pairs ? z.array(z.string().regex(/^[0-9a-f]{64}:[0-9a-f]{64}$/)).max(20).parse([...new Set(q.pairs.split(','))]) : [], q.kind, q.competitionId);
   });
 }
 

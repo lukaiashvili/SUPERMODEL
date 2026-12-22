@@ -211,9 +211,10 @@ export async function savedPlayers(q: { id?: number; matchId?: number; competiti
   return { total: ids[0]?.total ?? 0, page: q.page, pageSize: size, predictions: ids.length ? await stored('p.id = ANY($1::bigint[])', [ids.map((r) => r.id)]) : [] };
 }
 
-/** Scores of the chosen pairs (player run : team run) on exactly the same starters. Of several line-ups of a pair for one match the last saved one counts. */
-export async function comparePlayers(keys: string[], competitionId?: number) {
-  const all = await stored('($1::int IS NULL OR f.tournament_source_id = $1)', [competitionId ?? null]);
+/** Scores of the chosen pairs (player run : team run) on exactly the same starters. Of several line-ups of a pair for one match the last saved one counts.
+ * REAL or TEST, never both: the other type is left out before anything is counted. */
+export async function comparePlayers(keys: string[], kind: Kind, competitionId?: number) {
+  const all = await stored('($1::int IS NULL OR f.tournament_source_id = $1) AND p.kind = $2', [competitionId ?? null, kind]);
   const key = (p: (typeof all)[number]) => `${p.model.runId}:${p.teamModel.runId}`;
   const pairs = new Map<string, { key: string; model: (typeof all)[number]['model']; teamModel: (typeof all)[number]['teamModel']; matches: Set<number>; scored: Set<number> }>();
   const last = new Map<string, (typeof all)[number]>();
@@ -229,7 +230,7 @@ export async function comparePlayers(keys: string[], competitionId?: number) {
   }))));
   const rows = keys.map(rowsOf), common = rows.length ? [...rows[0].keys()].filter((id) => rows.every((r) => r.has(id))) : [];
   return {
-    pairs: [...pairs.values()].map((p) => ({ ...p, matches: p.matches.size, scored: p.scored.size })).sort((a, b) => `${a.model.version}${a.teamModel.version}`.localeCompare(`${b.model.version}${b.teamModel.version}`)),
+    kind, pairs: [...pairs.values()].map((p) => ({ ...p, matches: p.matches.size, scored: p.scored.size })).sort((a, b) => `${a.model.version}${a.teamModel.version}`.localeCompare(`${b.model.version}${b.teamModel.version}`)),
     commonPlayers: common.length, commonMatches: new Set(common.map((c) => c.split('/')[0])).size,
     scores: keys.map((k, i) => ({ key: k, players: scoreForecasts(common.map((id) => rows[i].get(id)!)) })),
   };

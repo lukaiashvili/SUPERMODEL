@@ -599,6 +599,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 :where(:root[data-vp-theme="light"]) tbody tr:hover td { background: #f4f7fa; }
 :where(:root[data-vp-theme="light"]) .mu-open > td, :where(:root[data-vp-theme="light"]) tbody tr.mu-open:hover > td { background: var(--panel-2); }
 :where(:root[data-vp-theme="light"]) .notice { color: #333c9e; }
+:where(:root[data-vp-theme="light"]) .notice.warn { color: #6b4500; }
 :where(:root[data-vp-theme="light"]) .vp-pitch { background: #d9ecdf; border-color: #86b698; }
 :where(:root[data-vp-theme="light"]) .vp-pitch > i { border-color: #86b698; }
 :where(:root[data-vp-theme="light"]) .vp-spot { background: rgba(255, 255, 255, 0.92); }

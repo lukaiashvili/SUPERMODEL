@@ -206,7 +206,7 @@ function Predict({ models }: { models: any }) {
         </div>
         {choosing && now && <SaveDialog match={`${fx.home} – ${fx.away}`} onClose={() => setChoosing(false)} onSave={(kind) => { setChoosing(false); save.mutate({ ...body, kind }); }} />}
         {save.error && <div style={{ marginTop: 12 }}><ErrorBox error={save.error} /></div>}
-        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id} on ${fmtDate(save.data.prediction.predictedAt)}.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.`}</div>}
+        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id} on ${fmtDate(save.data.prediction.predictedAt)}.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.${save.variables?.kind !== save.data.prediction.kind ? ` To save it as ${save.variables?.kind}, delete that one first.` : ''}`}</div>}
         {body && q.error && <div style={{ marginTop: 12 }}><ErrorBox error={q.error} /></div>}
         {body && !q.error && !now && <Loading />}
         {now && (
@@ -239,7 +239,7 @@ function DeleteDialog({ p, onClose, onDeleted }: { p: any; onClose: () => void; 
         <tr><td>Type</td><td><KindTag kind={p.kind} /></td></tr><tr><td>Match</td><td><b>{p.home} – {p.away}</b></td></tr><tr><td>Kickoff</td><td>{fmtDate(p.kickoffAt)}</td></tr>
         <tr><td>Models</td><td>{p.model.model} {p.model.name} + {p.teamModel.model} {p.teamModel.name}</td></tr><tr><td>Saved</td><td>{fmtDate(p.predictedAt)}</td></tr>
       </tbody></table>
-      {p.status === 'scored' && <p>Its result is known, so deleting it also changes the scores in Compare models.</p>}
+      {p.status === 'scored' && <p>Its result is known, so deleting it also changes the {p.kind} scores in Compare models.</p>}
       {del.error && <ErrorBox error={del.error} />}
       <footer><button autoFocus disabled={del.isPending} onClick={() => box.current?.close()}>Cancel</button>
         <button className="vp-danger" disabled={del.isPending} onClick={() => del.mutate()}>{del.isPending ? 'Deleting…' : 'Delete prediction'}</button></footer>
@@ -289,24 +289,27 @@ function Saved({ models }: { models: any }) {
 
 // ---------------------------------------------------------------- comparison
 function Compare({ models }: { models: any }) {
-  const [league, setLeague] = useState(''), [picked, setPicked] = useState<string[]>([]);
-  const q = useQuery({ queryKey: ['vp-comparison', league, picked], placeholderData: keepPreviousData, queryFn: () => api(`/api/vortex-player/comparison${qs({ pairs: [...picked].sort().join(','), competitionId: league })}`) });
-  if (q.isLoading) return <Loading />;
+  const [league, setLeague] = useState(''), [picked, setPicked] = useState<string[]>([]), [kind, setKind] = useState<Kind>('REAL');
+  const q = useQuery({ queryKey: ['vp-comparison', kind, league, picked], placeholderData: keepPreviousData, queryFn: () => api(`/api/vortex-player/comparison${qs({ pairs: [...picked].sort().join(','), competitionId: league, kind })}`) });
   if (q.error) return <ErrorBox error={q.error} />;
+  // While the other type loads, the numbers of the first one are not shown under its name.
+  if (q.isLoading || q.data.kind !== kind) return <Loading />;
   const d = q.data, label = (p: any) => `${p.model.model} + ${p.teamModel.model}`, of = (k: string) => d.pairs.find((p: any) => p.key === k);
   const scores = d.pairs.flatMap((p: any) => d.scores.filter((s: any) => s.key === p.key && s.players));
   return (
     <>
-      <div className="filters"><LeagueFilter models={models} value={league} onChange={setLeague} /></div>
-      <Panel title="Saved predictions by model" right={<span className="faint">Listed by code, not by quality</span>} pad={false}>
-        {!d.pairs.length ? <Empty>No saved player predictions yet.</Empty> : <div className="table-wrap"><table className="dense">
+      <div className="filters"><div className="field"><label>Predictions</label><div className="tabs" role="group" aria-label="Type of predictions">{(['REAL', 'TEST'] as const).map((k) => <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => { setKind(k); setPicked([]); }}>{k}</button>)}</div></div>
+        <LeagueFilter models={models} value={league} onChange={setLeague} /></div>
+      <div className={`notice ${kind === 'TEST' ? 'warn' : ''}`} data-mode={kind}><KindTag kind={kind} /> {kind === 'REAL' ? 'Only REAL predictions are compared. TEST ones are left out.' : 'Test mode: only TEST predictions are compared. They say nothing about the REAL ones.'}</div>
+      <Panel title={`Saved ${kind} predictions by model`} right={<span className="faint">Listed by code, not by quality</span>} pad={false}>
+        {!d.pairs.length ? <Empty>No saved {kind} predictions yet.</Empty> : <div className="table-wrap"><table className="dense">
           <thead><tr><th>Compare</th><th>Player model</th><th>Team model</th><th className="n">Saved matches</th><th className="n">With result</th></tr></thead>
           <tbody>{d.pairs.map((p: any) => <tr key={p.key}><td><label className="vx-pick"><input type="checkbox" checked={picked.includes(p.key)} onChange={() => setPicked((x) => (x.includes(p.key) ? x.filter((k) => k !== p.key) : [...x, p.key]))} /> <b>{label(p)}</b></label></td>
             <td className="mono">{p.model.version} · {short(p.model.runId)}</td><td className="mono">{p.teamModel.version} · {short(p.teamModel.runId)}</td><td className="n">{p.matches}</td><td className="n">{p.scored}</td></tr>)}</tbody>
         </table></div>}
       </Panel>
       {!picked.length ? <Panel><Empty>Select the models to compare.</Empty></Panel> : !d.commonPlayers ? <Panel><Empty>There is no finished match with a verified result in which all selected models forecast the same starters.</Empty></Panel> : (
-        <Panel title="Shots per starter" pad={false}>
+        <Panel title={`Shots per starter, ${kind} predictions`} pad={false}>
           <div className="notice" style={{ margin: 12 }}>Based on <b>{d.commonPlayers}</b> starters in <b>{d.commonMatches}</b> {d.commonMatches === 1 ? 'match' : 'matches'} that every selected model forecast before kickoff. Selected players who did not start are left out.
             {d.commonMatches < 100 && ' With this few matches the differences are mostly chance.'} The page does not choose a model.</div>
           <div className="table-wrap"><table className="dense">

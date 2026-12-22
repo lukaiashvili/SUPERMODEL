@@ -159,6 +159,9 @@ for (const [r, t, id] of [[P1, C4, 101], [P3, C4, 101], [P3, C4, 102], [P2, B2, 
   const b = id === 102 ? ask(id, r, t, lineup(1), lineup(0)) : ask(id, r, t), s = await call(SAVE, real(b));
   if (s.status !== 201) check(`save ${id} with ${r.run.model}`, false, s);
 }
+// Saved last and for the pair P3 + C4: if types were mixed, this one would replace the REAL prediction of match 101 in the comparison.
+const decoy = await call(SAVE, { ...ask(101, P3, C4, lineup(0, { 9: squads[0][11].id })), kind: 'TEST' });
+check('a TEST prediction of a pair that also has a REAL one', decoy.status === 201 && decoy.body.prediction.kind === 'TEST', decoy);
 check('all of that happened before kickoff', Date.now() < soon);
 const pair = (r: { runId: string }, t: { runId: string }) => `${r.runId}:${t.runId}`;
 check('no result, no score', (await call(`/vortex-player/comparison?pairs=${pair(P3, C4)}`)).body.commonPlayers === 0);
@@ -174,8 +177,8 @@ const away = men(1, [0, 0, 2, 0, 1, 0, 1, 1, 2, 5, 0]); away[8].missing = true;
 await finish(101, soon, [{ team: 100, men: home }, { team: 101, men: away }]);
 await finish(102, soon, [{ team: 101, men: men(1, [0, 1, 0, 1, 0, 2, 0, 1, 1, 3, 2]) }, { team: 100, men: men(0, [0, 0, 2, 0, 1, 0, 1, 1, 2, 5, 0]) }]);
 await finish(103, soon, [{ team: 100, men: men(0, [0, 1]) }, { team: 101, men: men(1, [0, 1]) }], true);
-const done = (await call('/vortex-player/predictions?matchId=101')).body.predictions, d = done.find((x: any) => x.model.model === 'P3'), at = (s: number, i: number) => d.actual[squads[s][i].id];
-check('the result is attached to every prediction of the match', done.length === 4 && done.every((x: any) => x.status === 'scored') && isDeepStrictEqual(d.actualTeam, { home: 15, away: 12 }), d.actualTeam);
+const done = (await call('/vortex-player/predictions?matchId=101')).body.predictions, d = done.find((x: any) => x.model.model === 'P3' && x.kind === 'REAL'), at = (s: number, i: number) => d.actual[squads[s][i].id];
+check('the result is attached to every prediction of the match', done.length === 5 && done.every((x: any) => x.status === 'scored') && isDeepStrictEqual(d.actualTeam, { home: 15, away: 12 }), d.actualTeam);
 check('a starter without a shot has a proven zero', at(0, 0).shots === 0 && at(0, 0).started === true, at(0, 0));
 check('a selected player who did not start is marked', at(0, 9).started === false && at(0, 9).played === true, at(0, 9));
 check('a missing count with shot events stays unknown, never zero', at(1, 8).shots === null, at(1, 8));
@@ -189,6 +192,13 @@ check('one model is scored on its starters with a known result', alone.commonPla
 check('two models are scored only on the same starters', both.commonPlayers === 20 && both.commonMatches === 1 && both.scores.every((s: any) => s.players.n === 20), both.commonPlayers);
 const own = ['home', 'away'].flatMap((s) => d.forecast[s].players).filter((x: any) => d.actual[x.playerId].started && d.actual[x.playerId].shots !== null).map((x: any) => ({ expected: x.expected, pmf: x.pmf, actual: d.actual[x.playerId].shots }));
 check('the scores equal a separate calculation', (['crps', 'nll', 'mae', 'rmse', 'bias'] as const).every((m) => near(both.scores[0].players[m], scoreForecasts(own)![m])));
+const mode = async (kind: string, ...k: string[]) => (await call(`/vortex-player/comparison?pairs=${k.join(',')}&competitionId=2&kind=${kind}`)).body;
+const named = (x: any) => x.pairs.map((p: any) => p.key).sort(), tests = await mode('TEST', pair(P3, C4), pair(P2, C4));
+check('the comparison is REAL unless TEST is asked for, and says which', alone.kind === 'REAL' && tests.kind === 'TEST' && isDeepStrictEqual(await mode('REAL', pair(P3, C4)), alone));
+check('REAL lists no pair that has only TEST predictions', isDeepStrictEqual(named(alone), [pair(P1, C4), pair(P2, B2), pair(P3, C4)].sort()), named(alone));
+check('TEST lists and scores only TEST predictions', isDeepStrictEqual(named(tests), [pair(P2, C4), pair(P3, C4)].sort()) && tests.commonMatches === 1 && tests.commonPlayers === 20, [named(tests), tests.commonPlayers]);
+check('a REAL pair asked for in TEST mode has nothing to compare', (await mode('TEST', pair(P1, C4))).commonPlayers === 0 && (await mode('TEST', pair(P1, C4), pair(P3, C4))).commonPlayers === 0);
+check('refused: both types at once', (await call('/vortex-player/comparison?kind=ALL')).status === 400 && (await call('/vortex-player/comparison?kind=REAL&kind=TEST')).status === 400);
 check('the comparison names no winner', !/champion|best|winner|rank/i.test(JSON.stringify(both)));
 check('all saved predictions are listed', (await call('/vortex-player/predictions?competitionId=2')).body.total === await count());
 
@@ -204,7 +214,8 @@ check('refusals deleted nothing and logged nothing', isDeepStrictEqual(await row
 const testGone = await remove(tried.body.id);
 check('after kickoff a TEST prediction is deleted, and only it', testGone.status === 200 && onlyGone(played, await rows(), tried.body.id), testGone);
 check('the log holds both deletions with their types', isDeepStrictEqual((await log()).map((x) => [x.id, x.kind]), [[String(roleId), 'REAL'], [String(tried.body.id), 'TEST']]));
-check('the comparison of REAL predictions is unchanged', isDeepStrictEqual(await cmp(pair(P3, C4), pair(P1, C4)).then((x) => x.scores), both.scores));
+check('the comparison of REAL predictions is unchanged to the last digit', isDeepStrictEqual(await cmp(pair(P3, C4), pair(P1, C4)), both) && isDeepStrictEqual(await cmp(pair(P3, C4)), alone));
+check('a deleted prediction is gone from the comparison', isDeepStrictEqual(named(await mode('TEST')), [pair(P3, C4)]));
 for (const sql of ['UPDATE vortex_player_prediction_deletions SET deleted_at = now()', 'DELETE FROM vortex_player_prediction_deletions', 'TRUNCATE vortex_player_prediction_deletions']) check(`refused: ${sql}`, /append-only/.test(await db.query(sql).then(() => 'accepted', (e) => (e as Error).message)));
 
 // ---- history cannot be rewritten
