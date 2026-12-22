@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
-import { restore, checkFiles, connect, exportRowsSql, insertJsonRows, tableColumns } from '../src/backup.ts';
+import { restore, verify, checkFiles, connect, exportRowsSql, insertJsonRows, tableColumns } from '../src/backup.ts';
 
 const src = process.env.DATABASE_URL!;
 const [dir, auditId] = process.argv.slice(2);
@@ -22,6 +22,23 @@ console.log(`created empty database ${name}`);
 try {
   const errs = await restore(dir, target);
   report(!errs.length, `restore: every table matches the backup${errs.length ? ': ' + errs.join('; ') : ''}`);
+
+  // Views hold no rows, so a backup does not list them: they come back with the migrations and must show the same content.
+  // Only comparable while the source database still equals the backup.
+  if ((await verify(dir, src)).length) console.log('SKIP  views: DATABASE_URL is not the database in the backup');
+  else {
+    const views = async (url: string) => {
+      const c = await connect(url), out: Record<string, string> = {};
+      try {
+        for (const v of (await c.query(`SELECT viewname, definition FROM pg_views WHERE schemaname='public' ORDER BY 1`)).rows)
+          out[v.viewname] = v.definition + (await c.query(`SELECT count(*) || coalesce(md5(string_agg(h, ',' ORDER BY h)), '') AS h FROM (SELECT md5(x::text) AS h FROM "${v.viewname}" x) y`)).rows[0].h;
+      } finally { await c.end(); }
+      return out;
+    };
+    const [a, b] = await Promise.all([views(src), views(target)]);
+    const differ = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((v) => a[v] !== b[v]);
+    report(!differ.length, `all ${Object.keys(a).length} views restored with the same definition and content${differ.length ? ', except ' + differ.join(', ') : ''}`);
+  }
 
   if (auditId) {
     const a = spawnSync(process.execPath, ['--import', 'tsx', 'packages/importer/src/cli/audit.ts', auditId], { env: { ...process.env, DATABASE_URL: target }, encoding: 'utf8' });
