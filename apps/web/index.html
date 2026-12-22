@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#070a0f" />
+    <script>
+      // Before the first paint, so a saved light theme never flashes dark. Dark is the default.
+      try { document.documentElement.dataset.theme = localStorage.getItem('fa_theme') === 'light' ? 'light' : 'dark'; } catch { /* storage is blocked */ }
+    </script>
     <title>Football Analytics — 2026/27 Season</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1014'/%3E%3Cpath d='M6 22h4V12H6zm7 0h4V7h-4zm7 0h4V15h-4z' fill='%233ddc97'/%3E%3C/svg%3E" />
   </head>

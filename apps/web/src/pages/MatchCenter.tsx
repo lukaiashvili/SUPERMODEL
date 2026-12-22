@@ -180,7 +180,7 @@ function Overview({ d }: { d: any }) {
 
 function icon(e: any) {
   if (e.is_goal) return <span className="ev-ico" style={{ background: 'var(--accent)', borderRadius: '50%', width: 10, height: 10 }} />;
-  if (e.card_type === 'Yellow') return <span className="ev-ico" style={{ background: '#f5d742' }} />;
+  if (e.card_type === 'Yellow') return <span className="ev-ico" style={{ background: 'var(--yellow-card)' }} />;
   if (e.card_type === 'Red' || e.card_type === 'SecondYellow') return <span className="ev-ico" style={{ background: 'var(--bad)' }} />;
   if (e.type_name === 'SubstitutionOn') return <span className="ev-ico" style={{ background: 'none', color: 'var(--accent)', width: 'auto' }}>⇄</span>;
   return null;
@@ -302,7 +302,7 @@ function Events({ d }: { d: any }) {
   );
 }
 
-const OUTCOME_COLOR: Record<string, string> = { goal: '#3ddc97', saved: '#f5c04e', missed: '#8a94a0', post: '#c38bff', blocked: '#ff5d6c' };
+const OUTCOME_COLOR: Record<string, string> = { goal: 'var(--ok)', saved: 'var(--warn)', missed: 'var(--na)', post: 'var(--shot-post)', blocked: 'var(--bad)' };
 
 function Shots({ d }: { d: any }) {
   const [hover, setHover] = useState<any>(null);

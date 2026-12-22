@@ -13,6 +13,7 @@ import DataImport from './pages/DataImport.tsx';
 import DataQuality from './pages/DataQuality.tsx';
 import Predictions from './pages/Predictions.tsx';
 import Settings from './pages/Settings.tsx';
+import ThemeSwitch from './components/ThemeSwitch.tsx';
 
 const I = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 const NAV: [string, string, string, string][] = [
@@ -52,6 +53,7 @@ export default function App() {
             </div>
           ))}
         </nav>
+        <ThemeSwitch />
         <div className="side-status">
           <div className="row">
             <b>System</b>

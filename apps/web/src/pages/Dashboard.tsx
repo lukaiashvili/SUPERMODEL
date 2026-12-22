@@ -27,7 +27,7 @@ function StatCard({ tone, icon, label, value, sub }: { tone?: string; icon: stri
 }
 
 const AUDIT_ORDER = ['collected', 'unavailable', 'failed', 'not_processed'] as const;
-const AUDIT_COLOR: Record<string, string> = { collected: '#3ddc97', unavailable: '#8a94a0', failed: '#ff5d6c', not_processed: '#7c8cff' };
+const AUDIT_COLOR: Record<string, string> = { collected: 'var(--ok)', unavailable: 'var(--na)', failed: 'var(--bad)', not_processed: 'var(--todo)' };
 
 function QualityDonut({ audit }: { audit: Record<string, number> }) {
   const total = AUDIT_ORDER.reduce((n, k) => n + (audit[k] ?? 0), 0);

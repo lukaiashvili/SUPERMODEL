@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getToken, qs } from '../api.ts';
@@ -325,20 +325,8 @@ function Compare({ models }: { models: any }) {
 
 const VIEWS = { predict: 'New prediction', saved: 'Saved predictions', compare: 'Compare models' } as const;
 
-// The site has one, dark theme. This page can also be light: the attribute is on <html> only while the page is open, so every other page stays as it is.
-const THEME_KEY = 'fa_vp_theme';
-type Theme = 'dark' | 'light';
-function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'));
-  useLayoutEffect(() => {
-    document.documentElement.dataset.vpTheme = theme;
-    return () => { delete document.documentElement.dataset.vpTheme; };
-  }, [theme]);
-  return [theme, (t: Theme) => { localStorage.setItem(THEME_KEY, t); setTheme(t); }] as const;
-}
-
 export default function VortexPlayer() {
-  const [view, setView] = useState<keyof typeof VIEWS>('predict'), [theme, setTheme] = useTheme(), q = useModels();
+  const [view, setView] = useState<keyof typeof VIEWS>('predict'), q = useModels();
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data.runs.length) return <Panel><Empty>No trained VORTEX Player model is available on this server.</Empty></Panel>;
@@ -346,8 +334,7 @@ export default function VortexPlayer() {
   return (
     <>
       <div className="notice">VORTEX Player forecasts the total shots of each starter in the two line-ups you build. You choose both models; there is no default and no recommended one. All models are preliminary and trained on 2026/27 only.</div>
-      <div className="vp-bar"><div className="tabs">{(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{VIEWS[k]}</button>)}</div>
-        <div className="tabs" role="group" aria-label="Theme">{(['dark', 'light'] as const).map((t) => <button key={t} className={theme === t ? 'on' : ''} aria-pressed={theme === t} onClick={() => setTheme(t)}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
+      <div className="tabs">{(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{VIEWS[k]}</button>)}</div>
       {/* Kept while another view is open, so that a half-built line-up is not lost. */}
       <div className="vp-keep" hidden={view !== 'predict'}><Predict models={models} /></div>
       {view === 'saved' && <Saved models={models} />}
