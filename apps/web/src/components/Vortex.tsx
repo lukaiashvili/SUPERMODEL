@@ -11,7 +11,7 @@ const SIDES: Side[] = ['home', 'away', 'total'];
 const pct = (x: number) => `${fmtNum(x * 100, 1)}%`;
 const short = (id: string) => id.slice(0, 12);
 const STATUS: Record<string, [string, string]> = {
-  waiting: ['s-pending', 'Waiting for the result'],
+  waiting: ['s-pending', 'Waiting'],
   scored: ['s-collected', 'Result attached'],
   unverified: ['s-partial', 'Result not verified'],
   kickoff_unclear: ['s-partial', 'Not provably before kickoff'],
@@ -40,7 +40,7 @@ function RunInfo({ r }: { r: any }) {
         <div>
           <h3>Test before release ({t.matches} past matches)</h3>
           <table className="dense">
-            <thead><tr><th>Forecast</th><th className="n">CRPS</th><th className="n">NLL</th><th className="n">MAE</th><th className="n">RMSE</th><th className="n">In 80% / promised</th></tr></thead>
+            <thead><tr><th>Forecast</th><th className="n">CRPS</th><th className="n">NLL</th><th className="n">MAE</th><th className="n">RMSE</th><th className="n">80% in / prom.</th></tr></thead>
             <tbody>{(['team', 'total'] as const).map((k) => (
               <tr key={k}><td>{k === 'team' ? 'Team' : 'Match total'}</td><td className="n">{t[k].crps.toFixed(3)}</td><td className="n">{t[k].nll.toFixed(3)}</td><td className="n">{t[k].mae.toFixed(3)}</td>
                 <td className="n">{t[k].rmse.toFixed(3)}</td><td className="n">{pct(t[k].coverage['80'].observed)} / {pct(t[k].coverage['80'].promised)}</td></tr>
@@ -57,15 +57,15 @@ function ModelPicker({ runs, value, onChange }: { runs: any[]; value: string; on
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="table-wrap">
-      <table className="vx-models">
-        <thead><tr><th>Model</th><th>Version</th><th>Model type</th><th>Role in research</th><th>Trained on</th><th>Run</th><th /></tr></thead>
+      <table className="dense vx-models">
+        <thead><tr><th>Model</th><th /><th>Version</th><th>Model type</th><th>Research role</th><th>Trained on</th><th>Run</th></tr></thead>
         <tbody>
           {runs.flatMap((r) => [
             <tr key={r.runId} className={`clickable ${value === r.runId ? 'vx-on' : ''}`} onClick={() => onChange(r.runId)}>
               <td><label className="vx-pick" onClick={(e) => e.stopPropagation()}><input type="radio" name="vortex-run" value={r.runId} checked={value === r.runId} onChange={() => onChange(r.runId)} /> <b>{r.model}</b> {r.name}</label></td>
+              <td><button className="mu-toggle" aria-expanded={open === r.runId} aria-label={`Details of ${r.model}`} onClick={(e) => { e.stopPropagation(); setOpen(open === r.runId ? null : r.runId); }}>{open === r.runId ? '▾' : '▸'} Details</button></td>
               <td className="mono">{r.version}</td><td>{r.type}</td><td>{ROLE[r.role] ?? r.role}</td>
               <td>{r.training.matches} matches to {fmtDate(r.training.trainedUntil, false)}</td><td className="mono">{short(r.runId)}</td>
-              <td><button className="mu-toggle" aria-expanded={open === r.runId} aria-label={`Details of ${r.model}`} onClick={(e) => { e.stopPropagation(); setOpen(open === r.runId ? null : r.runId); }}>{open === r.runId ? '▾' : '▸'} Details</button></td>
             </tr>,
             open === r.runId && <tr key={`${r.runId}-d`} className="mu-open"><td colSpan={7}><RunInfo r={r} /></td></tr>,
           ])}
@@ -154,7 +154,7 @@ function Predict() {
               <option value="">Select…</option>{models.data.competitions.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></div>
           <div className="field"><label htmlFor="vx-match">Upcoming match</label>
-            <select id="vx-match" value={match} disabled={!fixtures.data?.fixtures.length} onChange={(e) => change(setMatch)(e.target.value)} style={{ minWidth: 340 }}>
+            <select id="vx-match" value={match} disabled={!fixtures.data?.fixtures.length} onChange={(e) => change(setMatch)(e.target.value)} style={{ width: 340, maxWidth: '100%' }}>
               <option value="">{!league ? 'Select a league first' : fixtures.isLoading ? 'Loading…' : fixtures.data?.fixtures.length ? 'Select…' : 'No upcoming matches in the calendar'}</option>
               {(fixtures.data?.fixtures ?? []).map((x: any) => <option key={x.id} value={x.id}>{fmtDate(x.kickoff_at)} · {x.home} – {x.away}</option>)}
             </select></div>
@@ -213,7 +213,7 @@ function Scores({ title, rows, of }: { title: string; rows: any[]; of: (id: stri
       <div className="table-wrap">
         <table className="dense">
           <thead><tr><th>Model</th><th>Run</th><th className="n">Results</th><th className="n">CRPS</th><th className="n">NLL</th><th className="n">MAE</th><th className="n">RMSE</th><th className="n">Bias</th>
-            {[50, 80, 95].map((l) => <th className="n" key={l}>In {l}% / promised</th>)}<th className="n" title="Share of results in each fifth of the forecast distribution, lowest to highest. A calibrated model has 20% in each.">Fifths</th></tr></thead>
+            {[50, 80, 95].map((l) => <th className="n" key={l} title={`Share of results inside the ${l}% interval / share the forecasts promised`}>{l}% in / prom.</th>)}<th className="n" title="Share of results in each fifth of the forecast distribution, lowest to highest. A calibrated model has 20% in each.">Fifths</th></tr></thead>
           <tbody>{rows.map(({ runId, s }) => (
             <tr key={runId}><td><b>{of(runId).model}</b> {of(runId).name}</td><td className="mono">{short(runId)}</td><td className="n">{s.n}</td>
               {['crps', 'nll', 'mae', 'rmse'].map((k) => <td className="n" key={k}>{s[k].toFixed(3)}</td>)}<td className="n">{s.bias > 0 ? '+' : ''}{s.bias.toFixed(2)}</td>

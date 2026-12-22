@@ -100,7 +100,7 @@ check('after kickoff the same request is refused', (await predict(112, C4.runId)
 await db.query(`INSERT INTO stat_definitions (stat_key, scope, aggregation) SELECT k, 'both', 'sum' FROM unnest($1::text[]) k ON CONFLICT DO NOTHING`, [['shotsTotal', 'foulsCommited']]);
 let ev = 1;
 const event = async (m: number, t: number, type: string, period: number, outcome = 'Successful') =>
-  Number((await db.query(`INSERT INTO match_events (match_id, source_event_id, team_event_id, team_id, period, type_name, outcome) VALUES ($1,$2,$2,$3,$4,$5,$6) RETURNING id`, [m, ev++, t, period, type, outcome])).rows[0].id);
+  Number((await db.query(`INSERT INTO match_events (match_id, source_event_id, team_event_id, team_id, period, type_name, outcome) VALUES ($1,$2::int,$2::int,$3,$4,$5,$6) RETURNING id`, [m, ev++, t, period, type, outcome])).rows[0].id);
 /** A finished, imported match as the importer would leave it. broken: one foul event is missing, so the match is not verified. */
 const finish = async (id: number, home: number, away: number, shots: [number, number], broken = false) => {
   const t = async (s: number) => (await db.query('SELECT id FROM teams WHERE source_id = $1', [s])).rows[0].id as number;
