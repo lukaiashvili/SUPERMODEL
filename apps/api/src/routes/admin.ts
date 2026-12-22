@@ -7,6 +7,7 @@ import { isAdmin } from '../auth.ts';
 import { captureTokenAdminRoutes } from './capture.ts';
 import { backupAdminRoutes, storedBackupAdminRoutes } from './backups.ts';
 import { vortexAdminRoutes } from './vortex.ts';
+import { vortexPlayerAdminRoutes } from './vortex-player.ts';
 
 export async function adminRoutes(app: FastifyInstance) {
   const db = getPool();
@@ -20,6 +21,7 @@ export async function adminRoutes(app: FastifyInstance) {
   await app.register(backupAdminRoutes);
   await app.register(storedBackupAdminRoutes);
   await app.register(vortexAdminRoutes);
+  await app.register(vortexPlayerAdminRoutes);
 
   // Read-only end-to-end audit (SQL evidence + raw-source comparison) of one match.
   app.get('/audit/:sourceMatchId', async (req) => {

@@ -1,0 +1,40 @@
+// VORTEX Player. Reading and calculating are public like the rest of the site; saving writes to the archive and needs the admin token.
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { POSITIONS, type Position } from '@fa/analytics/src/formations.ts';
+import { openFixtures } from '../vortex.ts';
+import { availablePlayerRuns, comparePlayers, previewPlayers, savedPlayers, savePlayers, searchPlayers, squad } from '../vortex-player.ts';
+
+const id = z.coerce.number().int().positive().max(2_147_483_647);
+const runId = z.string().regex(/^[0-9a-f]{64}$/, 'must be a full model run ID');
+const lineup = z.object({
+  formation: z.string().max(12),
+  starters: z.array(z.object({
+    playerId: z.number().int().positive().max(2_147_483_647), slot: z.number().int().min(0).max(10),
+    position: z.enum(Object.keys(POSITIONS) as [Position, ...Position[]]), role: z.string().trim().min(1).max(40).nullable().default(null),
+  }).strict()).max(11),
+}).strict();
+// Both runs must be named: there is no default.
+const request = z.object({ sourceMatchId: id, runId, teamRunId: runId, lineups: z.object({ home: lineup, away: lineup }).strict() }).strict();
+
+export async function vortexPlayerRoutes(app: FastifyInstance) {
+  app.get('/vortex-player/models', async () => availablePlayerRuns());
+  app.get('/vortex-player/fixtures', async (req) => openFixtures(z.object({ competitionId: id }).parse(req.query).competitionId));
+  app.get('/vortex-player/squad', async (req) => squad(z.object({ teamId: id }).parse(req.query).teamId));
+  app.get('/vortex-player/players', async (req) => searchPlayers(z.object({ q: z.string().trim().min(2).max(60) }).parse(req.query).q));
+  app.post('/vortex-player/forecast', { bodyLimit: 32 * 1024 }, async (req) => previewPlayers(request.parse(req.body)));
+  app.get('/vortex-player/predictions', async (req) =>
+    savedPlayers(z.object({ id: id.optional(), matchId: id.optional(), competitionId: id.optional(), page: z.coerce.number().int().min(1).max(10_000).default(1) }).parse(req.query)));
+  app.get('/vortex-player/comparison', async (req) => {
+    const q = z.object({ pairs: z.string().max(4000).optional(), competitionId: id.optional() }).parse(req.query);
+    return comparePlayers(q.pairs ? z.array(z.string().regex(/^[0-9a-f]{64}:[0-9a-f]{64}$/)).max(20).parse([...new Set(q.pairs.split(','))]) : [], q.competitionId);
+  });
+}
+
+/** Registered inside the admin routes, which check the token. */
+export async function vortexPlayerAdminRoutes(app: FastifyInstance) {
+  app.post('/vortex-player/predictions', { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    const r = await savePlayers(request.parse(req.body));
+    return reply.status(r.created ? 201 : 200).send(r);
+  });
+}
