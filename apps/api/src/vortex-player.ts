@@ -70,6 +70,10 @@ const FIXTURE = `f.source_match_id AS id, f.tournament_source_id AS competition_
   coalesce(h.name, f.home_team_name, 'Team ' || f.home_team_source_id) AS home, coalesce(a.name, f.away_team_name, 'Team ' || f.away_team_source_id) AS away`;
 const TEAMS = `LEFT JOIN teams h ON h.source = f.source AND h.source_id = f.home_team_source_id LEFT JOIN teams a ON a.source = f.source AND a.source_id = f.away_team_source_id`;
 
+/** Matches that have not started, with the WhoScored ids of both teams for the line-up builder. */
+export const playerFixtures = async (competition: number) => ({ fixtures: (await getPool().query(`SELECT ${FIXTURE} FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.tournament_source_id = $1 AND ${OPEN}
+  ORDER BY f.start_time_utc, f.source_match_id LIMIT 60`, [competition])).rows });
+
 type Named = SideForecast['players'][number] & { name: string; lastTeamId: number | null; lastTeam: string | null; lastPlayedAt: Date | null };
 export interface TeamPart { expected: number; interval80: [number, number]; interval95: [number, number]; pmf: number[] }
 export type SideResult = Omit<SideForecast, 'players'> & { players: Named[]; team: TeamPart; difference: number };

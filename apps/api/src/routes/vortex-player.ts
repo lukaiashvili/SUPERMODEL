@@ -2,8 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { POSITIONS, type Position } from '@fa/analytics/src/formations.ts';
-import { openFixtures } from '../vortex.ts';
-import { availablePlayerRuns, comparePlayers, previewPlayers, savedPlayers, savePlayers, searchPlayers, squad } from '../vortex-player.ts';
+import { availablePlayerRuns, comparePlayers, playerFixtures, previewPlayers, savedPlayers, savePlayers, searchPlayers, squad } from '../vortex-player.ts';
 
 const id = z.coerce.number().int().positive().max(2_147_483_647);
 const runId = z.string().regex(/^[0-9a-f]{64}$/, 'must be a full model run ID');
@@ -19,7 +18,7 @@ const request = z.object({ sourceMatchId: id, runId, teamRunId: runId, lineups: 
 
 export async function vortexPlayerRoutes(app: FastifyInstance) {
   app.get('/vortex-player/models', async () => availablePlayerRuns());
-  app.get('/vortex-player/fixtures', async (req) => openFixtures(z.object({ competitionId: id }).parse(req.query).competitionId));
+  app.get('/vortex-player/fixtures', async (req) => playerFixtures(z.object({ competitionId: id }).parse(req.query).competitionId));
   app.get('/vortex-player/squad', async (req) => squad(z.object({ teamId: id }).parse(req.query).teamId));
   app.get('/vortex-player/players', async (req) => searchPlayers(z.object({ q: z.string().trim().min(2).max(60) }).parse(req.query).q));
   app.post('/vortex-player/forecast', { bodyLimit: 32 * 1024 }, async (req) => previewPlayers(request.parse(req.body)));
