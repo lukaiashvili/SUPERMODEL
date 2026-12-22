@@ -622,3 +622,5 @@ button.vp-danger:hover { background: #a31a2b; border-color: #a31a2b; }
 .vp-kinds { display: grid; gap: 8px; }
 .vp-kinds button { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; }
 .vp-kinds button > span:last-child { white-space: normal; font-weight: 400; }
+/* The saved list is wider than most screens: Delete stays in sight. */
+tr[data-prediction] > td:last-child, tr[data-prediction]:hover > td:last-child { position: sticky; right: 0; background: var(--panel); }
