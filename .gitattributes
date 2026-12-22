@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+# A run's ID is the hash of its bytes
+packages/analytics/vortex/runs/*.json -text

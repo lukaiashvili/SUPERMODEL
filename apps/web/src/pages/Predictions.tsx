@@ -6,6 +6,7 @@ import { TopBar } from '../App.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtNum } from '../components/ui.tsx';
 import Matchup from '../components/Matchup.tsx';
 import TeamMarkets from '../components/TeamMarkets.tsx';
+import Vortex from '../components/Vortex.tsx';
 import { useFilters } from './Matches.tsx';
 
 const MARKETS = [
@@ -17,9 +18,10 @@ const MARKETS = [
 export default function Predictions() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
-  const tab = requested === 'baseline' || requested === 'markets' ? requested : 'matchup';
+  const tab = requested === 'vortex' || requested === 'baseline' || requested === 'markets' ? requested : 'matchup';
   const setTab = (next: typeof tab) => setParams(next === 'matchup' ? {} : { tab: next }, { replace: true });
   const crumb = tab === 'matchup' ? 'Match-specific forecasts, adjusted for the opponent'
+    : tab === 'vortex' ? 'Team total shots in five leagues, with the model you choose'
     : tab === 'baseline' ? 'One team against an average opponent (baseline)'
     : 'Team betting markets across the five major leagues';
   return (
@@ -28,10 +30,11 @@ export default function Predictions() {
       <div className="page">
         <div className="tabs">
           <button className={tab === 'matchup' ? 'on' : ''} onClick={() => setTab('matchup')}>Matchup</button>
+          <button className={tab === 'vortex' ? 'on' : ''} onClick={() => setTab('vortex')}>VORTEX</button>
           <button className={tab === 'baseline' ? 'on' : ''} onClick={() => setTab('baseline')}>Team baseline</button>
           <button className={tab === 'markets' ? 'on' : ''} onClick={() => setTab('markets')}>Team markets</button>
         </div>
-        {tab === 'matchup' ? <Matchup /> : tab === 'baseline' ? <TeamBaseline /> : <TeamMarkets />}
+        {tab === 'matchup' ? <Matchup /> : tab === 'vortex' ? <Vortex /> : tab === 'baseline' ? <TeamBaseline /> : <TeamMarkets />}
       </div>
     </>
   );

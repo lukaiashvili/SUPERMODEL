@@ -38,6 +38,12 @@ jobs:
         run: |
           npm run backup -- backup "$RUNNER_TEMP/backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/backup/*
+      - name: VORTEX predictions
+        run: |
+          node scripts/temp-db.mjs create fa_vortex_test "$RUNNER_TEMP/vortex-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/vortex-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/vortex-test.mts
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

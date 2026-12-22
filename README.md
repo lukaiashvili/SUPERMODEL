@@ -128,6 +128,17 @@ calendar and which have none.
 - Deploy fa-cron (`scripts/deploy-cron.ps1`) together with the site whenever the model changes. It is deployed separately, and until
   then it archives the old model's forecasts.
 
+### VORTEX Team
+
+Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under VORTEX. The user chooses the
+model run for every prediction. There is no default, no champion and no fallback: an unavailable run is an error.
+
+- A run is one file in `packages/analytics/vortex/runs`, named by the SHA-256 of its content, which is its run ID. Runs are only added,
+  never changed or removed; `packages/analytics/test/vortex.test.ts` lists them. Their data is described in `vortex/snapshots`.
+- `python -m fa_ml.vortex.train <snapshot.csv> <protocol.json> <report.json> packages/analytics/vortex` (in `services/ml`) trains them.
+- Predictions go into the prediction archive above with market `team_shots_total`. Making one needs the admin token; reading is public.
+- Results are read from the imported match, only if it is in `stats_verified_matches`. Models are compared on matches all of them predicted.
+
 ## Status
 
 See `docs/STATUS.md`.

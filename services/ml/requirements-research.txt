@@ -1,0 +1,2 @@
+-r requirements-dev.txt
+lightgbm==4.7.0

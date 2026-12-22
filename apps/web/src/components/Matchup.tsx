@@ -43,7 +43,7 @@ function Cell({ f, unit }: { f: any; unit: string }) {
 }
 
 /** Full distribution; values are grouped when there are too many to draw one bar each. Bars inside the 80% interval are solid. */
-function Distribution({ f, side, unit }: { f: any; side: Side; unit: string }) {
+export function Distribution({ f, side, unit }: { f: any; side: Side; unit: string }) {
   const { from, p } = f.distribution as { from: number; p: number[] };
   const step = Math.ceil(p.length / 36);
   const bars = Array.from({ length: Math.ceil(p.length / step) }, (_, i) => {
