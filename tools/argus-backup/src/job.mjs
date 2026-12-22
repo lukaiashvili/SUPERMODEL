@@ -12,7 +12,7 @@ import { findPgBin, createCluster, stopCluster, loadDump, inventory } from '../r
 
 const restoreDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'restore');
 const FORMAT = 'argus-full-backup/1';
-const ATTEMPTS = 3;
+const ATTEMPTS = 2; // of the whole database step; a broken connection alone continues where it stopped
 /** Share of the whole bar, in percent, at which each stage starts. */
 export const STAGES = {
   prepare: [0, 'Checking Git, Railway and free space'],
@@ -54,7 +54,7 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
   const secrets = [password];
   const warnings = [];
   const stage = (name, extra = {}) => { signal.throwIfAborted(); report({ stage: name, label: STAGES[name][1], percent: STAGES[name][0], bytes: undefined, totalBytes: undefined, ...extra }); };
-  const within = (name, next, share) => STAGES[name][0] + (STAGES[next]?.[0] ?? 100) * Math.min(share, 0.99) - STAGES[name][0] * Math.min(share, 0.99);
+  const within = (name, next, share) => STAGES[name][0] + (STAGES[next][0] - STAGES[name][0]) * Math.min(share, 0.99);
   const partial = path.join(cfg.outputDir, `.argus-${process.pid}-${started}.partial`);
   const work = path.join(cfg.outputDir, `.argus-restore-test-${process.pid}-${started}`);
   let archive;
@@ -82,21 +82,22 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
       { path: 'config/railway-project.json', body: JSON.stringify(railway, null, 2) },
     ];
 
-    let inv, dumpBytes = 0, closed;
+    let inv, dump, dumpBytes = 0;
     for (let attempt = 1; ; attempt++) {
-      stage('database', { attempt });
+      stage('database', { attempt, label: 'Reading the Production database (about a minute)' });
       try {
         archive = createArchive(partial, password);
         for (const f of fixed) await archive.add(f.path, f.body, { compress: f.compress });
         inv = undefined;
-        let estimate = cfg.lastDumpBytes || 0;
-        const dump = await d.openProductionDump(cfg, {
-          onInventory: (i) => { inv = i; estimate ||= i.meta.server.sizeBytes * 0.1; },
-          onBytes: (b) => { dumpBytes = b; report({ bytes: b, totalBytes: Math.max(estimate, b), percent: within('database', 'finish', b / estimate) }); },
+        let total = 0;
+        dump = await d.openProductionDump(cfg, {
+          onInventory: (i, size) => { inv = i; total = size; report({ label: STAGES.database[1] }); },
+          onBytes: (b) => { dumpBytes = b; report({ bytes: b, totalBytes: total, percent: within('database', 'finish', b / total) }); },
         }, signal);
         await archive.add('database/argus.dump', dump, { compress: false });
         break;
       } catch (e) {
+        dump?.destroy();
         await archive?.abort(); archive = undefined;
         if (signal.aborted || attempt >= ATTEMPTS || e.code === 'ENOSPC') throw e;
         warnings.push(`The database download was interrupted and started again (attempt ${attempt + 1} of ${ATTEMPTS}).`);
@@ -118,7 +119,7 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
     await archive.add('database/inventory.json', JSON.stringify(inv, null, 1));
     await archive.add('manifest.json', JSON.stringify(manifest, null, 2));
     await archive.add('SHA256SUMS', sha256Sums(archive.files));
-    closed = await archive.close();
+    const closed = await archive.close();
     archive = undefined;
 
     stage('verify');
@@ -157,11 +158,16 @@ export async function runBackup({ cfg, password, signal, report, deps = {} }) {
   }
 }
 
-/** Leftovers of a run that was killed (power cut, restart): only this tool's own dot-names, older than a day. */
-export function cleanLeftovers(dir, now = Date.now()) {
+/**
+ * Leftovers of a run that was killed (power cut, restart), including a restored copy of the database.
+ * Only this tool's own dot-names. Call it only when no other copy of the helper is running.
+ */
+export async function cleanLeftovers(dir) {
   if (!fs.existsSync(dir)) return;
   for (const f of fs.readdirSync(dir)) {
-    const m = /^\.argus-(?:restore-test-)?\d+-(\d{13})(?:\.partial)?$/.exec(f);
-    if (m && now - Number(m[1]) > 24 * 3600 * 1000) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+    if (!/^\.argus-(restore-test-\d+-\d{13}|\d+-\d{13}\.partial)$/.test(f)) continue;
+    const dataDir = path.join(dir, f, 'pg'), bin = findPgBin();
+    if (bin && fs.existsSync(path.join(dataDir, 'postmaster.pid'))) await stopCluster({ bin, dataDir }).catch(() => undefined);
+    fs.rmSync(path.join(dir, f), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 }

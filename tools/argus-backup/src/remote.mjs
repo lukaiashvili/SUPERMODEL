@@ -3,12 +3,12 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
+import { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { run } from '../restore/lib/localpg.mjs';
 import { SESSION_SQL, INVENTORY_SQL, parseInventory } from '../restore/lib/inventory.mjs';
 
 const SSH = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : 'ssh';
-const MARK = 'ARGUS-DUMP-BEGIN';
 
 // The CLI's own message is not passed on: it could quote what it was asked for.
 const railway = (cfg, args, signal) => run(cfg.railwayExe, args, { cwd: cfg.repoDir, signal, env: { NO_COLOR: '1' } }).then((b) => b.toString('utf8'), (e) => {
@@ -33,68 +33,93 @@ async function sshUser(cfg, signal) {
   return `${user}@${host}`;
 }
 
-/** What runs inside the Postgres service. One read-only snapshot: the inventory and the dump describe the same moment. */
-export function remoteScript(psqlArgs = '-U postgres -d "${PGDATABASE:-railway}"', dumpArgs = psqlArgs) {
+const SPOOL = /^\/tmp\/argus-backup\.[A-Za-z0-9]{10}$/;
+
+/**
+ * What runs inside the Postgres service. One read-only snapshot, so the inventory and the dump describe the same moment.
+ * The dump goes to a private temporary folder there first: the snapshot is held for under a minute instead of for the
+ * whole download, and a broken connection can continue where it stopped. The folder is removed after the download, and
+ * by a timer after 6 hours if this computer never comes back.
+ */
+export function remoteScript(connect = '-U postgres -d "${PGDATABASE:-railway}"') {
   return `set -euo pipefail
-export ARGUS_DUMP='set -o pipefail; exec 4> >(sha256sum 4>&- | sed "s/^/ARGUS-SHA256 /" >&2); h=$!; nice -n 10 pg_dump ${dumpArgs} -Fc -Z zstd:9 --no-password --lock-wait-timeout=15s --snapshot="$ARGUS_SNAP" 4>&- | tee /dev/fd/4; s=$?; exec 4>&-; wait $h; exit $s'
-psql -X -q -A -t -v ON_ERROR_STOP=1 ${psqlArgs} <<'ARGUS_SQL'
+umask 077
+find /tmp -maxdepth 1 -name 'argus-backup.*' -mmin +360 -exec rm -rf {} + 2>/dev/null || true
+export ARGUS_SPOOL=$(mktemp -d /tmp/argus-backup.XXXXXXXXXX)
+trap 'rm -rf "$ARGUS_SPOOL"' ERR HUP TERM INT
+setsid sh -c 'sleep 21600; rm -rf "$0"' "$ARGUS_SPOOL" </dev/null >/dev/null 2>&1 &
+export ARGUS_DUMP='nice -n 10 pg_dump ${connect} -Fc -Z zstd:9 --no-password --lock-wait-timeout=15s --snapshot="$ARGUS_SNAP" -f "$ARGUS_SPOOL/dump" && touch "$ARGUS_SPOOL/ok"'
+psql -X -q -A -t -v ON_ERROR_STOP=1 ${connect} <<'ARGUS_SQL'
 ${SESSION_SQL}
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT pg_export_snapshot() AS snap \\gset
 \\setenv ARGUS_SNAP :snap
 ${INVENTORY_SQL}
-\\echo ${MARK}
 \\! bash -c "$ARGUS_DUMP"
-\\if :SHELL_ERROR
-\\warn ARGUS-DUMP-FAILED
-\\else
-\\warn ARGUS-DUMP-OK
-\\endif
 COMMIT;
 ARGUS_SQL
+test -f "$ARGUS_SPOOL/ok"
+printf '{"k":"dump","name":"file","v":{"dir":"%s","bytes":%s,"sha256":"%s"}}\\n' "$ARGUS_SPOOL" "$(stat -c %s "$ARGUS_SPOOL/dump")" "$(sha256sum "$ARGUS_SPOOL/dump" | cut -d' ' -f1)"
 `;
 }
 
-/** Splits "<inventory lines>\nMARK\n<dump bytes>" and checks the dump against the checksum computed on the server. */
-export function readDump(child, { onInventory, onBytes = () => {} }) {
-  const dump = new PassThrough({ highWaterMark: 1 << 20 });
-  const mark = Buffer.from(`\n${MARK}\n`);
-  const hash = crypto.createHash('sha256');
-  let head = Buffer.alloc(0), started = false, bytes = 0, err = '';
-  const fail = (m) => dump.destroy(m instanceof Error ? m : new Error(m));
-  const push = (b) => {
-    if (!b.length) return;
-    hash.update(b); bytes += b.length; onBytes(bytes);
-    if (!dump.write(b)) { child.stdout.pause(); dump.once('drain', () => child.stdout.resume()); }
-  };
-  child.stdout.on('data', (d) => {
-    if (started) return push(d);
-    head = Buffer.concat([head, d]);
-    const i = head.indexOf(mark);
-    if (i < 0) return;
-    started = true;
-    try { onInventory(parseInventory(head.subarray(0, i).toString('utf8'))); } catch (e) { fail(e); child.kill(); return; }
-    push(head.subarray(i + mark.length));
-  });
-  child.stderr.on('data', (d) => { err = (err + d).slice(-8000); });
-  child.once('error', fail);
-  child.once('close', (code) => {
-    const want = /ARGUS-SHA256 ([0-9a-f]{64})/.exec(err)?.[1];
-    if (dump.destroyed) return;
-    if (!started || code !== 0) fail(`The connection to the Production database ended early (code ${code})`);
-    else if (!/ARGUS-DUMP-OK/.test(err)) fail('pg_dump did not finish on the server');
-    else if (!want) fail('The server sent no checksum for the database');
-    else if (want !== hash.digest('hex')) fail('The database arrived damaged: its checksum differs from the one on the server');
-    else dump.end();
-  });
-  dump.once('close', () => { if (child.exitCode === null) child.kill(); });
-  return dump;
+/** Takes the output of remoteScript apart: the inventory, and where the finished dump waits. */
+export function parsePrepared(text) {
+  const { dump, ...inventory } = parseInventory(text);
+  const file = dump?.file;
+  if (!file || !SPOOL.test(file.dir) || !Number.isSafeInteger(file.bytes) || !/^[0-9a-f]{64}$/.test(file.sha256)) throw new Error('pg_dump did not finish on the server');
+  return { inventory, dump: file };
 }
 
-export async function openProductionDump(cfg, handlers, signal) {
+/**
+ * One continuous stream made of as many connections as it takes. open(offset) starts a transfer from that byte.
+ * It gives up only after several tries in a row that brought nothing, and ends only if size and SHA-256 are right.
+ */
+export function resumable({ bytes, sha256, open, onBytes = () => {}, signal, stallMs = 60_000, tries = 8, waitMs = (n) => Math.min(30_000, 1000 * 2 ** n) }) {
+  async function* chunks() {
+    const hash = crypto.createHash('sha256');
+    let offset = 0, empty = 0;
+    while (offset < bytes) {
+      signal?.throwIfAborted();
+      const from = offset, child = open(offset);
+      let timer;
+      const alive = () => { clearTimeout(timer); timer = setTimeout(() => child.kill(), stallMs); };
+      const stop = () => child.kill();
+      child.on('error', () => undefined);
+      signal?.addEventListener('abort', stop, { once: true });
+      try {
+        alive();
+        for await (const c of child.stdout) {
+          const part = offset + c.length > bytes ? c.subarray(0, bytes - offset) : c;
+          hash.update(part); offset += part.length; onBytes(offset);
+          clearTimeout(timer); // waiting for the disk is not a stalled connection
+          yield part;
+          alive();
+          if (offset >= bytes) break;
+        }
+      } catch { /* a broken connection: continue below from offset */ } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); child.kill(); }
+      if (offset >= bytes) break;
+      signal?.throwIfAborted();
+      empty = offset > from ? 0 : empty + 1;
+      if (empty >= tries) throw new Error('The connection to Railway was lost and did not come back. Check the internet connection and start again.');
+      await sleep(waitMs(empty), undefined, { signal });
+    }
+    if (hash.digest('hex') !== sha256) throw new Error('The database arrived damaged: its checksum differs from the one on the server');
+  }
+  return Readable.from(chunks(), { objectMode: false, highWaterMark: 1 << 20 });
+}
+
+export async function openProductionDump(cfg, { onInventory, onBytes }, signal) {
   const target = await sshUser(cfg, signal);
+  const args = (command) => ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', '-i', cfg.sshKey, target, command];
   const script = Buffer.from(remoteScript()).toString('base64');
-  const child = spawn(SSH, ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4',
-    '-i', cfg.sshKey, target, `echo ${script} | base64 -d | bash`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
-  return readDump(child, handlers);
+  const out = await run(SSH, args(`echo ${script} | base64 -d | bash`), { signal }).catch((e) => {
+    throw signal?.aborted ? e : new Error('The Production database could not be read over SSH. Check the internet connection and "railway login", then start again.');
+  });
+  const { inventory, dump } = parsePrepared(out.toString('utf8'));
+  onInventory(inventory, dump.bytes);
+  const stream = resumable({ ...dump, onBytes, signal, open: (offset) => spawn(SSH, args(`tail -c +${offset + 1} ${dump.dir}/dump`), { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }) });
+  // Finished, failed or cancelled: the copy on the server goes away. The timer there covers a lost connection.
+  stream.once('close', () => spawn(SSH, args(`rm -rf ${dump.dir}`), { stdio: 'ignore', windowsHide: true }).on('error', () => undefined));
+  return stream;
 }

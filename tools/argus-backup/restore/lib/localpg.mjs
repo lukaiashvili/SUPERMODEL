@@ -61,7 +61,7 @@ export const startCluster = (c) => run(path.join(c.bin, exe('pg_ctl')), ['-D', c
 export const stopCluster = (c) => run(path.join(c.bin, exe('pg_ctl')), ['-D', c.dataDir, '-m', 'fast', '-w', 'stop'], { ignoreOutput: true });
 
 // PG* variables of the calling computer must never redirect a restore to another server.
-const pgEnv = (c) => ({ PGHOST: HOST, PGHOSTADDR: HOST, PGPORT: String(c.port), PGUSER: DB_USER, PGPASSWORD: c.password, PGDATABASE: 'postgres', PGSERVICE: '', PGOPTIONS: '', PGSSLMODE: 'disable', PGCLIENTENCODING: 'UTF8' });
+const pgEnv = (c) => ({ PGHOST: HOST, PGHOSTADDR: HOST, PGPORT: String(c.port), PGUSER: DB_USER, PGPASSWORD: c.password, PGDATABASE: 'postgres', PGSERVICE: undefined, PGOPTIONS: undefined, PGSSLMODE: 'disable', PGCLIENTENCODING: 'UTF8' });
 export const psql = (c, sql, { db = DB_NAME, signal } = {}) =>
   run(path.join(c.bin, exe('psql')), ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-h', HOST, '-p', String(c.port), '-U', DB_USER, '-d', db], { input: sql, env: pgEnv(c), signal }).then((b) => b.toString('utf8'));
 

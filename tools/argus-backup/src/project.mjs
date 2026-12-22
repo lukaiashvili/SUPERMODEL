@@ -74,9 +74,9 @@ export async function checkBundle(cfg, bundle, dir, commit, signal) {
   fs.writeFileSync(file, bundle);
   const g = (...args) => run(git, args, { cwd: dir, signal });
   await g('init', '--quiet', '--bare', 'repo.git');
-  await g('-C', 'repo.git', 'fetch', '--quiet', file, '+refs/*:refs/backup/*');
-  await g('-C', 'repo.git', 'fsck', '--full', '--strict', '--no-dangling').catch(() => g('-C', 'repo.git', 'fsck', '--full', '--no-dangling'));
-  await g('-C', 'repo.git', 'cat-file', '-e', `${commit}^{tree}`);
+  await g('--git-dir=repo.git', 'fetch', '--quiet', file, '+refs/*:refs/backup/*');
+  await g('--git-dir=repo.git', 'fsck', '--full', '--strict', '--no-dangling').catch(() => g('--git-dir=repo.git', 'fsck', '--full', '--no-dangling'));
+  await g('--git-dir=repo.git', 'cat-file', '-e', `${commit}^{tree}`);
 }
 
 export const openInExplorer = (file) => spawn('explorer.exe', [`/select,${file}`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: false }).unref();
