@@ -193,7 +193,7 @@ function Predict({ models }: { models: any }) {
         {body && !q.error && !now && <Loading />}
         {now && (
           <div style={{ marginTop: 14 }}>
-            {prev && <div className="notice" data-change>After your last change: {SIDES.map((s) => `${fx[s]} ${prev.forecast[s].total.toFixed(2)} → ${now.forecast[s].total.toFixed(2)}`).join(' · ')} shots.</div>}
+            {prev && <div className="notice" style={{ marginBottom: 14 }} data-change>After your last change: {SIDES.map((s) => `${fx[s]} ${prev.forecast[s].total.toFixed(2)} → ${now.forecast[s].total.toFixed(2)}`).join(' · ')} shots.</div>}
             <Forecast f={now.forecast} home={fx.home} away={fx.away} line={line} before={before} />
             <p className="faint mu-note">Model output: predicted shots, intervals, probabilities. Estimated from past starts: expected minutes and the substitutes' share. Not available and not considered: confirmed line-ups, injuries, fitness, tactical roles, penalty and set-piece takers. Shots on target are not forecast.</p>
           </div>
