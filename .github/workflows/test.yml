@@ -44,6 +44,15 @@ jobs:
           export DATABASE_URL="$(cat "$RUNNER_TEMP/vortex-url")"
           npm run migrate
           node --import tsx apps/api/scripts/vortex-test.mts
+      # Backed up and restored too: its triggers must not stop a restore of predictions whose match has started since.
+      - name: VORTEX Player predictions
+        run: |
+          node scripts/temp-db.mjs create fa_vplayer_test "$RUNNER_TEMP/vplayer-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/vplayer-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/vortex-player-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/vplayer-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/vplayer-backup/*
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

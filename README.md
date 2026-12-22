@@ -139,6 +139,21 @@ model run for every prediction. There is no default, no champion and no fallback
 - Predictions go into the prediction archive above with market `team_shots_total`. Making one needs the admin token; reading is public.
 - Results are read from the imported match, only if it is in `stats_verified_matches`. Models are compared on matches all of them predicted.
 
+### VORTEX Player
+
+Shots of every starter of two line-ups that the user builds by hand, on the Predictions page under VORTEX Player. The user chooses two
+runs: the player run and the VORTEX Team run whose expected team shots are divided among the players. Neither has a default.
+
+- The model and its frozen test: `services/ml/fa_ml/vortex_player` (`model.py`, `protocol.json`), results in
+  `services/ml/reports/vortex_player.json`. A player's share of his team's shots is pulled toward the average of his position; the eleven and
+  a pooled share for all substitutes compete for the team's shots. P0 and P1 are baselines, P2 always adds up to the team forecast, in P3 a
+  stronger or weaker eleven also moves the total.
+- Runs: `packages/analytics/vortex-player/runs`, under the same rules as VORTEX Team. They hold WhoScored player ids, no names.
+  `packages/analytics/test/vortex-player.test.ts` compares the TypeScript code with the Python code.
+- Training: `python -m fa_ml.vortex_player.snapshot sql` prints the query, `... snapshot freeze` checks its CSV, `python -m fa_ml.vortex_player.train` writes the runs.
+- `POST /api/vortex-player/forecast` calculates and stores nothing. Saving needs the admin token and writes to `vortex_player_predictions`
+  (migration 014), where the database refuses a match that has started, an incomplete line-up and every later change.
+- Expected minutes come from earlier starts. Roles are notes and are not used. A selected player who did not start is not scored.
 ## Status
 
 See `docs/STATUS.md`.
