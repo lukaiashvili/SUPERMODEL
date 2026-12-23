@@ -4,7 +4,7 @@
 //   import-monitor   recover jobs whose lease expired, process due retries, summarize the queue
 //   matchup-archive  store the Matchup forecast of every match that has not started (once per fitted model)
 //   kairos-archive   store the KAIROS offside forecasts of the next days, again whenever new results were imported
-//   maximus-archive  the same for the MAXIMUS throw-in forecasts
+//   maximus-archive  the same for the throw-in forecasts of MAXIMUS and Achilles
 //   vortex-archive   the VORTEX Team shot forecasts of B2, C4 and C5 for the same days, once per match
 //   weekly-backup    full backup to the private bucket when the newest verified copy is a week old (keeps 4)
 //
