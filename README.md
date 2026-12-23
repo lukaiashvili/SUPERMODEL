@@ -173,6 +173,23 @@ better than C4 or any other model.** C4 and P0-P3 are untouched by it.
   Each holds the inputs it was calculated from, so it can be repeated exactly from the archive alone. No migration was needed.
 - VORTEX Team shows the team part of the same rows. Its comparison counts only REAL ones and, of several line-ups for a match, the last saved.
 
+### KAIROS (offsides)
+
+Offsides of the home team, the away team and the match in five leagues, on the Predictions page under KAIROS Offsides. An offside belongs to
+the team that was caught (`offsidesCaught` = its `OffsidePass` events).
+
+- Every club has an attack (how often it is caught) and a defence (how often it catches opponents), adjusted for the opponents it met. Part of
+  last season's knowledge is carried over and every finished match updates it. KAIROS I is the champion; KAIROS II adds manager changes and is
+  the challenger. The roles follow one test on 262 unseen matches: `services/ml/reports/kairos.json`.
+- A model is one file in `packages/analytics/kairos/models` (SHA-256 in its name): the tested settings and every league's state at the end of
+  2025/26, no match data. Files are only added. `python -m fa_ml.kairos.release` (in `services/ml`) writes them; it fits nothing.
+- `packages/analytics/src/kairos.ts` learns and forecasts; its test compares it with the Python code to 1e-9. The site learns from its own
+  database: only matches in `stats_verified_matches` whose stored count equals their events. An unknown count is left out, never read as 0.
+- Settings are never refitted by the site. A new season needs no new file, but a new test before settings change.
+- Forecasts of the next 10 days go into the prediction archive with market `team_offsides`: a minute after an import, and in the cron task
+  `kairos-archive`. Each league state is its own row in `matchup_models`, so new results add a snapshot and change none. No migration was needed.
+- Opening a page stores and trains nothing. A club with fewer than 3 matches this season and none last season gets a reason instead of a number.
+
 ## Status
 
 See `docs/STATUS.md`.

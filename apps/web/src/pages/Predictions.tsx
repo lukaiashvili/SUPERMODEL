@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { TopBar } from '../App.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtNum } from '../components/ui.tsx';
+import Kairos from '../components/Kairos.tsx';
 import Matchup from '../components/Matchup.tsx';
 import TeamMarkets from '../components/TeamMarkets.tsx';
 import Vortex from '../components/Vortex.tsx';
@@ -19,11 +20,12 @@ const MARKETS = [
 export default function Predictions() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
-  const tab = requested === 'vortex' || requested === 'vortex-player' || requested === 'baseline' || requested === 'markets' ? requested : 'matchup';
+  const tab = requested === 'vortex' || requested === 'vortex-player' || requested === 'kairos' || requested === 'baseline' || requested === 'markets' ? requested : 'matchup';
   const setTab = (next: typeof tab) => setParams(next === 'matchup' ? {} : { tab: next }, { replace: true });
   const crumb = tab === 'matchup' ? 'Match-specific forecasts, adjusted for the opponent'
     : tab === 'vortex' ? 'Team total shots in five leagues, with the model you choose'
     : tab === 'vortex-player' ? 'Shots of every starter in the line-ups you build'
+    : tab === 'kairos' ? 'Offsides of both teams and the match in five leagues'
     : tab === 'baseline' ? 'One team against an average opponent (baseline)'
     : 'Team betting markets across the five major leagues';
   return (
@@ -34,10 +36,11 @@ export default function Predictions() {
           <button className={tab === 'matchup' ? 'on' : ''} onClick={() => setTab('matchup')}>Matchup</button>
           <button className={tab === 'vortex' ? 'on' : ''} onClick={() => setTab('vortex')}>VORTEX</button>
           <button className={tab === 'vortex-player' ? 'on' : ''} onClick={() => setTab('vortex-player')}>VORTEX Player</button>
+          <button className={tab === 'kairos' ? 'on' : ''} onClick={() => setTab('kairos')}>KAIROS Offsides</button>
           <button className={tab === 'baseline' ? 'on' : ''} onClick={() => setTab('baseline')}>Team baseline</button>
           <button className={tab === 'markets' ? 'on' : ''} onClick={() => setTab('markets')}>Team markets</button>
         </div>
-        {tab === 'matchup' ? <Matchup /> : tab === 'vortex' ? <Vortex /> : tab === 'vortex-player' ? <VortexPlayer /> : tab === 'baseline' ? <TeamBaseline /> : <TeamMarkets />}
+        {tab === 'matchup' ? <Matchup /> : tab === 'vortex' ? <Vortex /> : tab === 'vortex-player' ? <VortexPlayer /> : tab === 'kairos' ? <Kairos /> : tab === 'baseline' ? <TeamBaseline /> : <TeamMarkets />}
       </div>
     </>
   );
