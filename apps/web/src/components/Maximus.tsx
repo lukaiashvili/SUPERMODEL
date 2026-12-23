@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { Distribution } from './Matchup.tsx';
+import Results, { SavedForMatch, SavePanel } from './Saved.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
 
 type Side = 'home' | 'away' | 'total';
@@ -85,6 +86,8 @@ function Forecast({ id }: { id: string }) {
           <Clubs clubs={m.clubs} f={f} />
         </Panel>
       )}
+      {m && <SavePanel key={m.snapshot} market="throwins" f={f} model="MAXIMUS" snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
+      <SavedForMatch id={f.id} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>
   );
@@ -163,16 +166,16 @@ function Record({ league }: { league: string }) {
 export default function Maximus() {
   // League, match and view are in the address, so a forecast can be linked to and survives a reload.
   const info = useQuery({ queryKey: ['maximus-model'], queryFn: () => api('/api/maximus/model') });
-  const [params, setParams] = useSearchParams(), league = params.get('league') ?? '', match = params.get('match') ?? '', view = params.get('view') === 'record' ? 'record' : 'forecast';
-  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab: 'maximus', view: view === 'record' ? view : '', league, match, ...next }).filter(([, v]) => v)), { replace: true });
+  const [params, setParams] = useSearchParams(), league = params.get('league') ?? '', match = params.get('match') ?? '', asked = params.get('view'), view = asked === 'record' || asked === 'saved' ? asked : 'forecast';
+  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab: 'maximus', view: view === 'forecast' ? '' : view, league, match, ...next }).filter(([, v]) => v)), { replace: true });
   const fixtures = useQuery({ queryKey: ['maximus-fixtures', league], enabled: !!league && view === 'forecast', queryFn: () => api(`/api/maximus/fixtures${qs({ competitionId: league })}`) });
   if (info.isLoading) return <Loading />;
   if (info.error) return <ErrorBox error={info.error} />;
   const list = fixtures.data?.fixtures ?? [];
   return (
     <>
-      <div className="tabs"><button className={view === 'forecast' ? 'on' : ''} onClick={() => go({ view: '' })}>Forecast</button><button className={view === 'record' ? 'on' : ''} onClick={() => go({ view: 'record' })}>Record</button></div>
-      <Panel>
+      <div className="tabs"><button className={view === 'forecast' ? 'on' : ''} onClick={() => go({ view: '' })}>Forecast</button><button className={view === 'saved' ? 'on' : ''} onClick={() => go({ view: 'saved' })}>Saved</button><button className={view === 'record' ? 'on' : ''} onClick={() => go({ view: 'record' })}>Record</button></div>
+      {view === 'saved' ? <Results market="throwins" /> : <><Panel>
         <div className="mu-form">
           <div className="field"><label htmlFor="mx-league">League</label>
             <select id="mx-league" value={league} onChange={(e) => go({ league: e.target.value, match: '' })}>
@@ -186,7 +189,7 @@ export default function Maximus() {
           {league && (fixtures.isLoading ? <Loading /> : fixtures.error ? <ErrorBox error={fixtures.error} /> : list.length ? <Fixtures rows={list} league={league} match={match} /> : <Panel><Empty>No upcoming matches in the calendar.</Empty></Panel>)}
           <About info={info.data} />
         </>
-      )}
+      )}</>}
     </>
   );
 }
