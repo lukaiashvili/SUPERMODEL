@@ -360,7 +360,7 @@ export function JointTeamPredict({ fx, run }: { fx: any; run: any }) {
         </div>
         {choosing && now && <SaveDialog match={`${fx.home} – ${fx.away}`} onClose={() => setChoosing(false)} onSave={(kind) => { setChoosing(false); save.mutate({ ...body, kind }); }} />}
         {save.error && <div style={{ marginTop: 12 }}><ErrorBox error={save.error} /></div>}
-        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id}. It is listed here and under VORTEX Player.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.`}</div>}
+        {save.data && <div className="notice" style={{ marginTop: 12 }}>{save.data.created ? `Saved as ${save.data.prediction.kind} prediction ${save.data.id}. It is listed here and under Shots, Players.` : `This exact prediction was already saved as ${save.data.prediction.kind} number ${save.data.id}. Nothing new was stored.`}</div>}
         {body && q.error && <div style={{ marginTop: 12 }}><ErrorBox error={q.error} /></div>}
         {body && !q.error && !now && <Loading />}
         {now && <div style={{ marginTop: 14 }}><Forecast f={now.forecast} home={fx.home} away={fx.away} line={line} /></div>}

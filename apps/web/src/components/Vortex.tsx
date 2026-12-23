@@ -124,7 +124,7 @@ function PredictionRows({ f }: { f: any }) {
         <tbody>
           {f.predictions.flatMap((p: any) => [
             <tr key={id(p)}>
-              <td><b>{p.model}</b> {p.name}{p.joint && <> <Experimental /> <KindTag kind={p.joint.kind} /> <span className="faint" title="Number of the prediction under VORTEX Player, where its players are">no. {p.joint.id}</span></>}{!p.available && <span className="prov" title="This run is no longer offered for new predictions. Its saved predictions stay.">retired</span>}</td>
+              <td><b>{p.model}</b> {p.name}{p.joint && <> <Experimental /> <KindTag kind={p.joint.kind} /> <span className="faint" title="Number of the prediction under Shots, Players, where its players are">no. {p.joint.id}</span></>}{!p.available && <span className="prov" title="This run is no longer offered for new predictions. Its saved predictions stay.">retired</span>}</td>
               <td className="mono">{p.version}</td><td className="mono">{short(p.runId)}</td><td>{fmtDate(p.predictedAt)}</td>
               {SIDES.map((s) => cell(p, s))}
               <td><span className={`chip ${STATUS[p.status][0]}`}>{STATUS[p.status][1]}</span></td>

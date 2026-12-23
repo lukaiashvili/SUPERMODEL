@@ -130,7 +130,7 @@ calendar and which have none.
 
 ### VORTEX Team
 
-Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under VORTEX. The user chooses the
+Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under Shots, Team. The user chooses the
 model run for every prediction. There is no default, no champion and no fallback: an unavailable run is an error.
 
 - A run is one file in `packages/analytics/vortex/runs`, named by the SHA-256 of its content, which is its run ID. Runs are only added,
@@ -141,7 +141,7 @@ model run for every prediction. There is no default, no champion and no fallback
 
 ### VORTEX Player
 
-Shots of every starter of two line-ups that the user builds by hand, on the Predictions page under VORTEX Player. The user chooses two
+Shots of every starter of two line-ups that the user builds by hand, on the Predictions page under Shots, Players. The user chooses two
 runs: the player run and the VORTEX Team run whose expected team shots are divided among the players. Neither has a default.
 
 - The model and its frozen test: `services/ml/fa_ml/vortex_player` (`model.py`, `protocol.json`), results in
@@ -160,7 +160,7 @@ runs: the player run and the VORTEX Team run whose expected team shots are divid
 
 ### C5.0 Joint (experimental)
 
-One model for both teams, their starters and the match total. It is listed beside the other models on both VORTEX pages and needs both
+One model for both teams, their starters and the match total. It is listed beside the other models under both Team and Players and needs both
 starting line-ups; without them there is no forecast and no other model is used. **It has not been confirmed on real matches that it is
 better than C4 or any other model.** C4 and P0-P3 are untouched by it.
 
@@ -175,7 +175,7 @@ better than C4 or any other model.** C4 and P0-P3 are untouched by it.
 
 ### KAIROS (offsides)
 
-Offsides of the home team, the away team and the match in five leagues, on the Predictions page under KAIROS Offsides. An offside belongs to
+Offsides of the home team, the away team and the match in five leagues, on the Predictions page under Offsides. An offside belongs to
 the team that was caught (`offsidesCaught` = its `OffsidePass` events).
 
 - Every club has an attack (how often it is caught) and a defence (how often it catches opponents), adjusted for the opponents it met. Part of
@@ -192,7 +192,7 @@ the team that was caught (`offsidesCaught` = its `OffsidePass` events).
 
 #### Bookmaker odds and betting value
 
-On a fixture under KAIROS Offsides: a bookmaker, a line and two prices for each of three separate markets (home, away, match total). **Calculate**
+On a fixture under Offsides: a bookmaker, a line and two prices for each of three separate markets (home, away, match total). **Calculate**
 stores nothing. **Save** needs the admin token, an archived forecast and a match that has not started, and asks for TEST or REAL.
 
 - `packages/analytics/src/value.ts` does the arithmetic on KAIROS I's finished distribution: settlement of half, whole and quarter lines,
@@ -214,7 +214,7 @@ stores nothing. **Save** needs the admin token, an archived forecast and a match
 
 ### MAXIMUS (throw-ins)
 
-Throw-ins taken by the home team, the away team and both together in five leagues, on the Predictions page under MAXIMUS Throw-Ins (`throwInsTotal`).
+Throw-ins taken by the home team, the away team and both together in five leagues, on the Predictions page under Throw Ins (`throwInsTotal`).
 
 - Every club has a number for what it takes and one for what it concedes, adjusted for the opponents it met; counts are Negative Binomial. Part of
   last season is carried over (Premier League 2024/25 and 2025/26, LaLiga and Serie A 2025/26) and every finished match updates it. Bundesliga and
