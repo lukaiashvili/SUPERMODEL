@@ -190,6 +190,28 @@ the team that was caught (`offsidesCaught` = its `OffsidePass` events).
   `kairos-archive`. Each league state is its own row in `matchup_models`, so new results add a snapshot and change none. No migration was needed.
 - Opening a page stores and trains nothing. A club with fewer than 3 matches this season and none last season gets a reason instead of a number.
 
+#### Bookmaker odds and betting value
+
+On a fixture under KAIROS Offsides: a bookmaker, a line and two prices for each of three separate markets (home, away, match total). **Calculate**
+stores nothing. **Save** needs the admin token, an archived forecast and a match that has not started, and asks for TEST or REAL.
+
+- `packages/analytics/src/value.ts` does the arithmetic on KAIROS I's finished distribution: settlement of half, whole and quarter lines,
+  EV = W x (odds - 1) - L, fair odds, the market without its margin. KAIROS II is shown for comparison and has no say.
+- The conservative EV (experimental) moves every probability against the bet by a 95% band around KAIROS's calibration, wide enough for all lines,
+  both sides and all three markets together: `packages/analytics/kairos-value/band-1.1.json`, written by `python -m fa_ml.kairos_value.band`. It
+  is measured on the 262 matches from 2026-11-03 on, which KAIROS was not tuned on (they were used once, to choose between KAIROS I and II). It
+  bounds the average error over many matches, not the error of one match, and says nothing about what a bookmaker knows. No real odds have been
+  tested, so a candidate is a price to watch, not a proven profit.
+- No candidate: when earlier matches of the clubs are missing, where KAIROS has not been shown to beat a team average (Ligue 1; checked on all
+  714 matches of the season, 452 of them used in tuning, so not an independent test), outside 10-90%,
+  for another KAIROS model than the band was measured on, or when more than 50% trust in KAIROS is needed
+  (`TRUST` in `value.ts`: an experimental judgement, not a measured limit).
+- Saved prices are in `kairos_odds_snapshots` (migration 016): never changed or deleted; a typing error is corrected by a new row. Each names its
+  archived forecast and calculation, so it can be repeated from the archive alone. Evaluate only through the view `kairos_odds_evaluation` (REAL,
+  not corrected, before every known kickoff), and save poor prices too.
+- KAIROS reads none of this: prices and results never reach its learning, forecasts or archive.
+- KAIROS counts offsides as WhoScored does; a bookmaker may settle by another source.
+
 ## Status
 
 See `docs/STATUS.md`.

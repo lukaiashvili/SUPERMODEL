@@ -75,6 +75,15 @@ jobs:
           node --import tsx apps/api/scripts/kairos-test.mts
           npm run backup -- backup "$RUNNER_TEMP/kairos-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/kairos-backup/*
+      # Prices entered by hand against KAIROS. Restored too: saved prices of started matches must survive a restore.
+      - name: KAIROS bookmaker odds
+        run: |
+          node scripts/temp-db.mjs create fa_kvalue_test "$RUNNER_TEMP/kvalue-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/kvalue-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/kairos-value-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/kvalue-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/kvalue-backup/*
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

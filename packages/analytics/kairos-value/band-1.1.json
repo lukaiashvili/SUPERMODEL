@@ -1,0 +1,105 @@
+{
+ "version": "kairos-band-1.1",
+ "modelId": "f5540fc8218f645bbce1fda207529adb4a931717bbd524d131fa9fffccccdf7d",
+ "method": "Simultaneous 95% band of the average calibration curve (all half lines, both sides, all three markets), larger of league-week and league-month bootstrap, on matches KAIROS was not tuned on",
+ "evidence": {
+  "matches": 262,
+  "from": "2026-11-06T19:30:00+00:00",
+  "until": "2026-12-21T20:00:00+00:00",
+  "leagueWeeks": 26,
+  "leagueMonths": 10,
+  "draws": 3000
+ },
+ "range": [
+  0.1,
+  0.9
+ ],
+ "critical": 2.8131,
+ "markets": {
+  "home": {
+   "a": 0.041468762,
+   "b": 1.1108955,
+   "cov": {
+    "leagueWeek": [
+     0.0098306362,
+     -0.00018081533,
+     0.0048340938
+    ],
+    "leagueMonth": [
+     0.008181883,
+     -0.0033590704,
+     0.0024836069
+    ]
+   }
+  },
+  "away": {
+   "a": -0.092900073,
+   "b": 0.9791727,
+   "cov": {
+    "leagueWeek": [
+     0.0080674604,
+     5.7421977e-05,
+     0.0037810389
+    ],
+    "leagueMonth": [
+     0.011599236,
+     0.0037224196,
+     0.0033975106
+    ]
+   }
+  },
+  "total": {
+   "a": -0.053378846,
+   "b": 1.0533308,
+   "cov": {
+    "leagueWeek": [
+     0.0085239097,
+     0.0017934662,
+     0.0025831533
+    ],
+    "leagueMonth": [
+     0.010761009,
+     0.00099622738,
+     0.0009314962
+    ]
+   }
+  }
+ },
+ "leagues": {
+  "2": {
+   "name": "Premier League",
+   "matches": 150,
+   "logScoreVsTeamAverage": -0.1012,
+   "upper95": -0.0421,
+   "demonstrated": true
+  },
+  "4": {
+   "name": "LaLiga",
+   "matches": 171,
+   "logScoreVsTeamAverage": -0.1583,
+   "upper95": -0.0971,
+   "demonstrated": true
+  },
+  "5": {
+   "name": "Serie A",
+   "matches": 150,
+   "logScoreVsTeamAverage": -0.1403,
+   "upper95": -0.0399,
+   "demonstrated": true
+  },
+  "3": {
+   "name": "Bundesliga",
+   "matches": 117,
+   "logScoreVsTeamAverage": -0.084,
+   "upper95": -0.0283,
+   "demonstrated": true
+  },
+  "22": {
+   "name": "Ligue 1",
+   "matches": 126,
+   "logScoreVsTeamAverage": -0.017,
+   "upper95": 0.031,
+   "demonstrated": false
+  }
+ }
+}

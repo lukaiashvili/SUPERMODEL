@@ -681,3 +681,37 @@ button.vp-danger:hover { background: #a31a2b; border-color: #a31a2b; }
 .vp-kinds button > span:last-child { white-space: normal; font-weight: 400; }
 /* The saved list is wider than most screens: Delete stays in sight. */
 tr[data-prediction] > td:last-child, tr[data-prediction]:hover > td:last-child { position: sticky; right: 0; background: var(--panel); }
+
+/* ---------------------------------------------------------------- KAIROS: bookmaker odds */
+.kv, .kv-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kv-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.kv-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.kv-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; min-height: 22px; }
+.kv-name { font-size: 15px; letter-spacing: -0.01em; }
+.kv-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kv-inputs input { width: 100%; min-width: 0; background: var(--panel); }
+.kv-inputs .kv-bookmaker { grid-column: 1 / -1; }
+.kv p { margin: 0; }
+.kv-say { font-size: 12.5px; }
+.kv-table { margin-top: 8px; }
+.kv-table th { position: static; background: transparent; }
+.kv-table th, .kv-table td { padding: 5px 0 5px 8px; }
+.kv-table th:first-child, .kv-table td:first-child { padding-left: 0; white-space: normal; color: var(--muted); }
+.kv-table .kv-main > td { font-weight: 650; }
+.kv-table .kv-main > td:first-child { color: var(--text); }
+.kv-up { color: var(--ok); }
+.kv-down { color: var(--muted); }
+.kv-bad { color: var(--bad); font-size: 12.5px; }
+.kv-foot { font-size: 12px; color: var(--muted); }
+.kv-table + .kv-foot { margin-top: 8px; }
+.kv-foot .mu-toggle { font-size: 12px; color: var(--home); }
+.kv-notes { margin: 8px 0 0; padding: 8px 10px 8px 24px; font-size: 12px; color: var(--warn-text); background: rgb(var(--warn-rgb) / 0.07); border-radius: var(--radius-sm); }
+.kv-notes li + li { margin-top: 4px; }
+.kv-hint { flex: 1; min-width: 200px; }
+.kv-about { font-size: 12.5px; color: var(--muted); }
+.kv-about summary { cursor: pointer; }
+.kv-about p { margin-top: 8px; max-width: 110ch; }
+.kv-old > td { color: var(--faint); }
+.kv-detail { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 28px; padding: 8px 4px; }
+.kv-detail > div:last-child { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 1100px) { .kv-cards, .kv-detail { grid-template-columns: minmax(0, 1fr); } }
