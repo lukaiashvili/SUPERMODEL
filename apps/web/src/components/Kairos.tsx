@@ -5,7 +5,7 @@ import { api, qs } from '../api.ts';
 import KairosValue from './KairosValue.tsx';
 import { Distribution } from './Matchup.tsx';
 import Results, { SavedForMatch, SavePanel } from './Saved.tsx';
-import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
+import { Empty, ErrorBox, Loading, Panel, fmtDate, modelName } from './ui.tsx';
 
 type Side = 'home' | 'away' | 'total';
 const SIDES: Side[] = ['home', 'away', 'total'];
@@ -63,7 +63,7 @@ function Snapshots({ rows, f, actual }: { rows: any[]; f: any; actual: any }) {
         <thead><tr><th>Model</th><th>Role then</th><th>Archived</th><th className="n">Matches learned</th><th className="n">{f.home}</th><th className="n">{f.away}</th><th className="n">Match total</th><th className="n">Total over 2.5</th></tr></thead>
         <tbody>
           {[...rows].reverse().map((r) => (
-            <tr key={`${r.sha256}`}><td><b>KAIROS {r.generation}</b> <span className="mono faint">{r.version}</span></td><td><Role role={r.role} /></td>
+            <tr key={`${r.sha256}`}><td><b>Kairon {r.generation}</b> <span className="mono faint">{r.version}</span></td><td><Role role={r.role} /></td>
               <td>{fmtDate(r.predictedAt)}{r.preMatch !== true && <span className="prov" title="The known kickoff times disagree, so this forecast is not scored.">kickoff unclear</span>}</td><td className="n">{r.learnedMatches}</td>
               {SIDES.map((s) => <td className="n" key={s}><b>{r.sides[s].expected.toFixed(2)}</b> <span className="faint">{r.sides[s].interval80.join('–')}</span></td>)}<td className="n">{pct(r.sides.total.over.find((o: any) => o.line === 2.5).over)}</td></tr>
           ))}
@@ -85,7 +85,7 @@ function Forecast({ id }: { id: string }) {
       {d.status !== 'available' ? <Panel title={`${f.home} – ${f.away}`}><Empty>{d.status === 'unavailable' ? <><b>No forecast.</b> {d.reason}</> : d.reason}</Empty></Panel> : (
         <Panel title={`${f.home} – ${f.away}`} right={<span className="muted">{fmtDate(f.kickoff_at)}</span>}>
           <div className="vx-go" style={{ marginBottom: 12 }}>
-            <div className="tabs" role="group" aria-label="Model">{d.models.map((x: any) => <button key={x.generation} className={x === m ? 'on' : ''} aria-pressed={x === m} onClick={() => setGen(x.generation)}>{x.name}</button>)}</div>
+            <div className="tabs" role="group" aria-label="Model">{d.models.map((x: any) => <button key={x.generation} className={x === m ? 'on' : ''} aria-pressed={x === m} onClick={() => setGen(x.generation)}>{modelName(x.name)}</button>)}</div>
             <Role role={m.role} />
             <span className="muted">Learned from {m.learnedMatches} matches of this league this season, up to {fmtDate(m.learnedThrough, false)}. {m.archivedAt ? `Archived ${fmtDate(m.archivedAt)}.` : `Preview: archived automatically from ${d.archiveDays} days before kickoff.`}</span>
           </div>
@@ -95,7 +95,7 @@ function Forecast({ id }: { id: string }) {
           <Clubs m={m} f={f} />
         </Panel>
       )}
-      {d.status === 'available' && <SavePanel key={m.snapshot} market="offsides" f={f} model={m.name} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
+      {d.status === 'available' && <SavePanel key={m.snapshot} market="offsides" f={f} model={modelName(m.name)} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
       <SavedForMatch id={f.id} />
       <KairosValue key={f.id} d={d} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
@@ -109,12 +109,12 @@ function About({ info }: { info: any }) {
       <div className="table-wrap"><table className="dense">
         <thead><tr><th>Model</th><th>Role</th><th className="n">Test matches</th><th className="n" title="Average distance between the forecast distribution and the result; lower is better">Team CRPS</th><th className="n">Total CRPS</th><th className="n">Total: in 80% / promised</th><th className="n">v team average</th><th className="n">v this season only</th></tr></thead>
         <tbody>{info.models.map((m: any) => (
-          <tr key={m.modelId}><td><b>{m.name}</b> <span className="mono faint">{m.version}</span></td><td><Role role={m.role} /></td><td className="n">{m.test.matches}</td><td className="n">{((m.test.home.crps + m.test.away.crps) / 2).toFixed(3)}</td><td className="n">{m.test.total.crps.toFixed(3)}</td>
+          <tr key={m.modelId}><td><b>{modelName(m.name)}</b> <span className="mono faint">{m.version}</span></td><td><Role role={m.role} /></td><td className="n">{m.test.matches}</td><td className="n">{((m.test.home.crps + m.test.away.crps) / 2).toFixed(3)}</td><td className="n">{m.test.total.crps.toFixed(3)}</td>
             <td className="n">{pct(m.test.total.coverage['80'].observed)} / {pct(m.test.total.coverage['80'].promised)}</td><td className="n">{m.test.vs['team average'].pct.toFixed(1)}%</td><td className="n">{m.test.vs['current season only'].pct.toFixed(1)}%</td></tr>
         ))}</tbody>
       </table></div>
       <div className="panel-b">
-        {info.models.map((m: any) => <p key={m.modelId} className="mu-note"><b>{m.name}</b>: {m.about}</p>)}
+        {info.models.map((m: any) => <p key={m.modelId} className="mu-note"><b>{modelName(m.name)}</b>: {modelName(m.about)}</p>)}
         <p className="faint mu-note">Tested once on matches from 3 November 2026 that neither model had seen. The last two columns compare the joint forecast error (log score); negative is better. Line-ups, injuries and the referee are not considered.</p>
       </div>
     </Panel>
@@ -134,7 +134,7 @@ function Record({ league }: { league: string }) {
           <div className="table-wrap"><table className="dense">
             <thead><tr><th>Model</th><th>Role</th><th>Forecast</th><th className="n">Results</th><th className="n">CRPS</th><th className="n">NLL</th><th className="n">MAE</th><th className="n">Bias</th><th className="n">In 80% / promised</th></tr></thead>
             <tbody>{d.scores.flatMap((m: any) => SIDES.map((s) => (
-              <tr key={m.name + s}><td>{s === 'home' && <b>{m.name}</b>}</td><td>{s === 'home' && <Role role={m.role} />}</td><td>{{ home: 'Home', away: 'Away', total: 'Match total' }[s]}</td><td className="n">{m[s].n}</td>
+              <tr key={m.name + s}><td>{s === 'home' && <b>{modelName(m.name)}</b>}</td><td>{s === 'home' && <Role role={m.role} />}</td><td>{{ home: 'Home', away: 'Away', total: 'Match total' }[s]}</td><td className="n">{m[s].n}</td>
                 {['crps', 'nll', 'mae'].map((k) => <td className="n" key={k}>{m[s][k].toFixed(3)}</td>)}<td className="n">{m[s].bias > 0 ? '+' : ''}{m[s].bias.toFixed(2)}</td><td className="n">{pct(m[s].coverage[80].observed)} / {pct(m[s].coverage[80].promised)}</td></tr>
             )))}</tbody>
           </table></div>
@@ -142,7 +142,7 @@ function Record({ league }: { league: string }) {
       </Panel>
       <Panel title="Last forecast before kickoff" right={<span className="faint">expected home / away / total</span>} pad={false}>
         <div className="table-wrap"><table className="dense">
-          <thead><tr><th>Kickoff</th><th>Match</th><th className="n">KAIROS I</th><th className="n">KAIROS II</th><th className="n">Actual</th><th className="n">Snapshots</th></tr></thead>
+          <thead><tr><th>Kickoff</th><th>Match</th><th className="n">Kairon I</th><th className="n">Kairon II</th><th className="n">Actual</th><th className="n">Snapshots</th></tr></thead>
           <tbody>{d.matches.map((m: any) => (
             <tr key={m.id}><td>{fmtDate(m.kickoff_at)}</td><td>{m.home} – {m.away}</td>
               {['I', 'II'].map((g) => <td className="n" key={g}>{m.expected[g] ? SIDES.map((s) => m.expected[g][s].toFixed(1)).join(' / ') : '—'}</td>)}<td className="n"><b>{m.actual ? SIDES.map((s) => m.actual[s]).join(' / ') : '—'}</b></td><td className="n">{m.snapshots}</td></tr>
@@ -160,7 +160,7 @@ export default function Kairos() {
   const fixtures = useQuery({ queryKey: ['kairos-fixtures', league], enabled: !!league, queryFn: () => api(`/api/kairos/fixtures${qs({ competitionId: league })}`) });
   if (info.isLoading) return <Loading />;
   if (info.error) return <ErrorBox error={info.error} />;
-  if (!info.data.models.length) return <Panel><Empty>No KAIROS model is available on this server.</Empty></Panel>;
+  if (!info.data.models.length) return <Panel><Empty>No Kairon model is available on this server.</Empty></Panel>;
   const list = fixtures.data?.fixtures ?? [];
   return (
     <>

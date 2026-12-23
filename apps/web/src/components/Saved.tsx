@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getToken, qs } from '../api.ts';
-import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
+import { Empty, ErrorBox, Loading, Panel, fmtDate, modelName } from './ui.tsx';
 
 // Saving a forecast and seeing what became of it: the same for every market.
 type Side = 'home' | 'away' | 'total';
@@ -72,7 +72,7 @@ function Row({ x, match }: { x: any; match: boolean }) {
     <tr data-saved={x.market} className={x.counts ? '' : 'kv-old'}>
       {match && <><td>{fmtDate(x.fixture.kickoff_at)}</td><td>{x.fixture.home} – {x.fixture.away}</td></>}
       <td><b>{MARKET[x.market as Market]}</b>{x.id && <span className="faint" title="Number of the forecast under Shots, Players, where its players are"> no. {x.id}</span>}{!match && <> <Tag kind={x.kind} /></>}
-        <div className="faint" title={`${x.version}, saved ${fmtDate(x.savedAt)}`}>{x.model.split(' + ').map((m: string) => (/^(KAIROS|MAXIMUS)/.test(m) ? m : m.split(' ')[0])).join(' + ')} · {fmtDate(x.savedAt)}</div>
+        <div className="faint" title={`${x.version}, saved ${fmtDate(x.savedAt)}`}>{x.model.split(' + ').map((m: string) => (/^(KAIROS|MAXIMUS)/.test(m) ? modelName(m) : m.split(' ')[0])).join(' + ')} · {fmtDate(x.savedAt)}</div>
         {!x.counts && x.status !== 'kickoff_unclear' && <span className="prov" title="The same model was saved again later for this match. Only the last forecast counts.">saved again later</span>}</td>
       <td>{x.players && <div>{x.players.inside} of {x.players.n} starters inside their 80% range</div>}{x.picks.length ? x.picks.map((p: any) => (
         <div key={`${p.side}${p.line}`}>{{ home: x.fixture.home, away: x.fixture.away, total: 'Total' }[p.side as Side]} <b><Bet p={p} /></b> <span className="faint">{pct(p.probability)}</span> {p.won === null ? '' : p.won ? <b className="kv-up">right</b> : <b className="kv-bad">wrong</b>}</div>
@@ -119,7 +119,7 @@ export default function Results({ market }: { market?: Market }) {
             <div className="table-wrap"><table className="dense">
               <thead><tr><th>Market</th><th>Model</th><th className="n">Matches</th><th className="n">With result</th><th className="n" title="Of the lines you chose; in brackets how many the model expected to be right">Lines right</th>{['Home', 'Away', 'Total'].map((n) => <th className="n" key={n} title="Results inside the 80% range; in brackets how many the model expected">{n}</th>)}<th className="n" title="Starters whose shots were inside their 80% range">Players</th></tr></thead>
               <tbody>{summary.map((s: any) => (
-                <tr key={s.market + s.model} data-summary={s.market}><td>{MARKET[s.market as Market]}</td><td title={s.model}>{s.market === 'shots' || s.market === 'players' ? s.model.split(' + ').map((m: string) => m.split(' ')[0]).join(' + ') : s.model}</td><td className="n">{s.matches}</td><td className="n">{s.scored}</td>
+                <tr key={s.market + s.model} data-summary={s.market}><td>{MARKET[s.market as Market]}</td><td title={modelName(s.model)}>{s.market === 'shots' || s.market === 'players' ? s.model.split(' + ').map((m: string) => m.split(' ')[0]).join(' + ') : modelName(s.model)}</td><td className="n">{s.matches}</td><td className="n">{s.scored}</td>
                   <td className="n">{s.picks.decided ? <><b>{s.picks.won} of {s.picks.decided}</b> <span className="faint">({s.picks.expected.toFixed(1)})</span></> : s.picks.saved ? `${s.picks.saved} waiting` : '—'}</td>
                   {SIDES.map((x) => <td className="n" key={x}>{cell(s.sides[x])}</td>)}<td className="n">{cell(s.players)}</td></tr>
               ))}</tbody>
