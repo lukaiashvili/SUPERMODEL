@@ -84,6 +84,15 @@ jobs:
           node --import tsx apps/api/scripts/kairos-value-test.mts
           npm run backup -- backup "$RUNNER_TEMP/kvalue-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/kvalue-backup/*
+      # The learning, archive and page of the throw-in engine.
+      - name: MAXIMUS predictions
+        run: |
+          node scripts/temp-db.mjs create fa_maximus_test "$RUNNER_TEMP/maximus-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/maximus-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/maximus-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/maximus-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/maximus-backup/*
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

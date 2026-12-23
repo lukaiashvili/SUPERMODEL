@@ -212,6 +212,23 @@ stores nothing. **Save** needs the admin token, an archived forecast and a match
 - KAIROS reads none of this: prices and results never reach its learning, forecasts or archive.
 - KAIROS counts offsides as WhoScored does; a bookmaker may settle by another source.
 
+### MAXIMUS (throw-ins)
+
+Throw-ins taken by the home team, the away team and both together in five leagues, on the Predictions page under MAXIMUS Throw-Ins (`throwInsTotal`).
+
+- Every club has a number for what it takes and one for what it concedes, adjusted for the opponents it met; counts are Negative Binomial. Part of
+  last season is carried over (Premier League 2024/25 and 2025/26, LaLiga and Serie A 2025/26) and every finished match updates it. Bundesliga and
+  Ligue 1 start without history. Home, away and total are sums over one joint table.
+- Settings come from 2024/25 and 2025/26 alone. On the 743 matches of 2026/27 the model beat the league and team averages. Long balls, use of the
+  flanks and manager changes did not improve it and are left out. **Those matches had been used in earlier research, so this is not an independent
+  proof**: `services/ml/reports/maximus.json`. In LaLiga it was not better than a team average for the match total.
+- The model is one file in `packages/analytics/maximus/models` (SHA-256 in its name): settings and every league's state at the end of 2025/26, no
+  match data. `python -m fa_ml.maximus.release` (in `services/ml`) writes it and the report; it tunes nothing.
+- `packages/analytics/src/maximus.ts` learns and forecasts; its test compares it with the Python code to 1e-9. The site learns from matches in
+  `stats_verified_matches` that have both counts. A missing count is left out, never read as 0.
+- Forecasts of the next 10 days go into the prediction archive with market `team_throw_ins`: after an import, and in the cron task
+  `maximus-archive`. New results add a snapshot and change none. No migration was needed. The Record view scores the last forecast before kickoff.
+
 ## Status
 
 See `docs/STATUS.md`.
