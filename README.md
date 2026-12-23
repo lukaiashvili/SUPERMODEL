@@ -128,6 +128,19 @@ calendar and which have none.
 - Deploy fa-cron (`scripts/deploy-cron.ps1`) together with the site whenever the model changes. It is deployed separately, and until
   then it archives the old model's forecasts.
 
+### Saving by hand, and Results
+
+Shots (Team), Offsides and Throw Ins have the same **Save** under every forecast: REAL or TEST, and for each side, if wanted, an x.5 line with Over or
+Under. **Results** on the Predictions page lists everything saved, Players included, with the result, the 80% range and right or wrong for the lines.
+
+- `POST /api/admin/saved` (`apps/api/src/saved.ts`) stores no new numbers. It marks a forecast of the archive with rows of the same table under the
+  markets `saved/<archive market>/<REAL|TEST>` and `.../<line>`, each naming its forecast (`predictionId`). The archive's own rules therefore hold:
+  only before kickoff, no change, no duplicate, no deletion. No migration was needed. Readers of the archive ask for their own market and never see marks.
+- If the forecast is not archived yet, the usual archive run comes first, for all matches, so the Record never consists of picked matches. Offsides
+  and throw-ins can be saved from 10 days before kickoff, team shots at any time.
+- `GET /api/saved` reads the results from the imported matches. Of several saves of one model for a match the last one counts. Player forecasts are
+  still saved with their line-ups by VORTEX Player and are only read here.
+
 ### VORTEX Team
 
 Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under Shots, Team. The user chooses the
@@ -136,6 +149,8 @@ model run for every prediction. There is no default, no champion and no fallback
 - A run is one file in `packages/analytics/vortex/runs`, named by the SHA-256 of its content, which is its run ID. Runs are only added,
   never changed or removed; `packages/analytics/test/vortex.test.ts` lists them. Their data is described in `vortex/snapshots`.
 - `python -m fa_ml.vortex.train <snapshot.csv> <protocol.json> <report.json> packages/analytics/vortex` (in `services/ml`) trains them.
+- B2, C4 and C5 are also archived for every match from 10 days before kickoff (after an import and by the cron task `vortex-archive`), so that they can
+  be compared on the same matches. Their rows carry `forecast.by = 'archive'`. None of them is a default. C5.0 needs line-ups and is saved by hand.
 - Predictions go into the prediction archive above with market `team_shots_total`. Making one needs the admin token; reading is public.
 - Results are read from the imported match, only if it is in `stats_verified_matches`. Models are compared on matches all of them predicted.
 

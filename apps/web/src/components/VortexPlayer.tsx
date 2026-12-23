@@ -149,7 +149,7 @@ const KIND: Record<Kind, string> = { TEST: 'Only trying something out. Can be de
 export const KindTag = ({ kind }: { kind: Kind }) => <span className={`vp-kind vp-${kind.toLowerCase()}`} title={KIND[kind]}>{kind}</span>;
 
 /** Every list that a new or deleted prediction can change, on both VORTEX pages. */
-const refresh = (client: ReturnType<typeof useQueryClient>) => { for (const k of ['vp-saved', 'vp-comparison', 'vortex-saved', 'vortex-comparison']) client.invalidateQueries({ queryKey: [k] }); };
+const refresh = (client: ReturnType<typeof useQueryClient>) => { for (const k of ['vp-saved', 'vp-comparison', 'saved', 'vortex-comparison']) client.invalidateQueries({ queryKey: [k] }); };
 
 /** Save always asks for the type. Neither is preselected, because it cannot be changed later. */
 function SaveDialog({ match, onClose, onSave }: { match: string; onClose: () => void; onSave: (kind: Kind) => void }) {

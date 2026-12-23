@@ -221,6 +221,9 @@ async function stored(where: string, params: unknown[]) {
   });
 }
 
+/** Every saved player forecast that matches, for the common list of saved forecasts. `where` uses p (the forecast) and f (season_fixtures). */
+export const savedPlayerForecasts = stored;
+
 export async function savedPlayers(q: { id?: number; matchId?: number; competitionId?: number; page: number }) {
   if (q.id || q.matchId) { const p = await stored(q.id ? 'p.id = $1' : 'p.source_match_id = $1', [q.id ?? q.matchId]); return { total: p.length, page: 1, pageSize: Math.max(1, p.length), predictions: p }; }
   const size = 20;

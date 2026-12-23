@@ -3,6 +3,7 @@ import { TopBar } from '../App.tsx';
 import Kairos from '../components/Kairos.tsx';
 import Maximus from '../components/Maximus.tsx';
 import Matchup from '../components/Matchup.tsx';
+import Results from '../components/Saved.tsx';
 import Vortex from '../components/Vortex.tsx';
 import VortexPlayer from '../components/VortexPlayer.tsx';
 
@@ -13,9 +14,10 @@ const VIEWS = {
   'vortex-player': ['Shots of every starter in the line-ups you build', VortexPlayer],
   kairos: ['Offsides of both teams and the match in five leagues', Kairos],
   maximus: ['Throw-ins of both teams and the match in five leagues', Maximus],
+  results: ['Every forecast you saved, in all markets, and how it turned out', () => <Results />],
 } as const;
 type View = keyof typeof VIEWS;
-const TABS: [View, string][] = [['matchup', 'Matchup'], ['vortex', 'Shots'], ['kairos', 'Offsides'], ['maximus', 'Throw Ins']];
+const TABS: [View, string][] = [['matchup', 'Matchup'], ['vortex', 'Shots'], ['kairos', 'Offsides'], ['maximus', 'Throw Ins'], ['results', 'Results']];
 const SHOTS: [View, string][] = [['vortex', 'Team'], ['vortex-player', 'Players']];
 
 export default function Predictions() {

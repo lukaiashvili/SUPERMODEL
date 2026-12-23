@@ -176,6 +176,8 @@ async function saved(ids: number[]): Promise<Map<number, Saved[]>> {
 }
 
 const result = (L: Learned, id: number) => { const r = L.byId.get(id); return r ? { home: r.yh, away: r.ya, total: r.yh + r.ya } : null; };
+/** Proven results of the given matches, by the same rule the model learns by. */
+export async function maximusActuals(ids: number[]) { const L = await learned(); return new Map(ids.flatMap((id) => { const r = result(L, id); return r ? [[id, r] as const] : []; })); }
 
 export async function maximusInfo() {
   const L = await learned(), { modelId, file: f } = M();

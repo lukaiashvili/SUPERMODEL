@@ -1,10 +1,12 @@
-// VORTEX Team predictions: made only on request, by exactly the model run that was asked for, and kept in the prediction archive.
+// VORTEX Team predictions: made by exactly the model run that was asked for and kept in the prediction archive. The runs in AUTOMATIC are also
+// archived for every match, so that they can be compared on the same matches; that makes none of them a default.
 //
 // The archive is the one of migration 011 (matchup_models, matchup_predictions). Its triggers set the time, refuse a match that has
 // started and every later change, so nothing here can bend those rules. VORTEX rows have market 'team_shots_total'; the rows of matchup-1
 // have 'shots' and are never read or written here. Actual results are not copied: they are read from the imported match by the definition
 // the models were trained on (shotsTotal of a match in stats_verified_matches), so a prediction gets its result once the match is imported.
 //
+// A row that no person asked for says so (forecast.by = 'archive').
 // No run is a default, a champion or a fallback.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -69,8 +71,12 @@ async function archivedModels(): Promise<Map<string, Archived>> {
 export type Status = 'waiting' | 'scored' | 'unverified' | 'kickoff_unclear';
 interface Stored extends Archived {
   predictedAt: Date; kickoffAt: Date; status: Status; sides: Record<Side, Numbers>;
+  /** Made for the archive, not saved by a person. */
+  automatic: boolean;
   /** Only for C5.0 Joint, whose forecasts belong to two line-ups and are saved with VORTEX Player: number, type, and whether it counts in the comparison. */
   joint?: { id: number; kind: 'REAL' | 'TEST'; counts: boolean };
+  /** Identity in the archive; not set for C5.0 Joint. */
+  sha256?: string;
 }
 interface Fixture {
   id: number; competition_id: number; kickoff_at: Date; home: string; away: string; home_id: number; away_id: number; round: number | null;
@@ -109,17 +115,20 @@ async function stored(where: string, params: unknown[]): Promise<Fixture[]> {
     // The first prediction of a run for a match is the one that counts.
     if (!m || g.length !== SIDES.length || f.predictions.some((p) => p.runId === m.runId)) continue;
     const status: Status = !f.finished ? 'waiting' : !g.every((r) => r.pre_match === true) ? 'kickoff_unclear' : f.actual ? 'scored' : 'unverified';
-    f.predictions.push({ ...m, predictedAt: g[0].predicted_at, kickoffAt: g[0].kickoff_at, status,
+    f.predictions.push({ ...m, sha256: g[0].model_sha256, automatic: (g[0].forecast as { by?: string }).by === 'archive', predictedAt: g[0].predicted_at, kickoffAt: g[0].kickoff_at, status,
       sides: Object.fromEntries(g.map((r) => [r.side, { expected: r.expected, ...r.forecast }])) as Record<Side, Numbers> });
   }
   for (const r of joint) {
     const f = by.get(r.source_match_id)!, status: Status = !f.finished ? 'waiting' : r.pre_match !== true ? 'kickoff_unclear' : f.actual ? 'scored' : 'unverified';
-    f.predictions.push({ runId: r.run_id, model: r.model, version: r.version, name: r.name, type: 'Joint model with line-ups', available: r.available, predictedAt: r.predicted_at, kickoffAt: r.kickoff_at, status,
+    f.predictions.push({ runId: r.run_id, model: r.model, version: r.version, name: r.name, type: 'Joint model with line-ups', available: r.available, automatic: false, predictedAt: r.predicted_at, kickoffAt: r.kickoff_at, status,
       sides: { home: r.home, away: r.away, total: r.total }, joint: { id: r.id as unknown as number, kind: r.kind, counts: r.counts } });
   }
   for (const f of by.values()) f.predictions.sort((a, b) => a.version.localeCompare(b.version) || +a.predictedAt - +b.predictedAt);
   return [...by.values()].filter((f) => f.predictions.length).sort((a, b) => +b.kickoff_at - +a.kickoff_at || a.id - b.id);
 }
+
+/** For the common list of saved forecasts. `where` uses p (the forecast) and f (season_fixtures). */
+export const savedTeams = stored;
 
 export async function savedPredictions(q: { matchId?: number; competitionId?: number; page: number }) {
   if (q.matchId) {
@@ -134,39 +143,106 @@ export async function savedPredictions(q: { matchId?: number; competitionId?: nu
   return { total: ids[0]?.total ?? 0, page: q.page, pageSize: size, fixtures: ids.length ? await stored('p.source_match_id = ANY($1::int[])', [ids.map((r) => r.id)]) : [] };
 }
 
-/** Predicts one match with one run and archives it. The same run asked again returns what is already archived. */
-export async function createPrediction(sourceMatchId: number, runId: string) {
+const identity = (text: string) => crypto.createHash('sha256').update(`${text}\n${CODE}`).digest('hex');
+/** Identity of a run in the archive: its parameters and the code that evaluates them. */
+export const runIdentity = (runId: string) => { const r = RUNS.find((x) => x.runId === runId); return r ? identity(r.text) : null; };
+
+/** The run that was asked for, never another one. */
+function chosenRun(runId: string): VortexRun {
   if (JOINT_RUNS.some((r) => r.runId === runId)) throw new VortexError(400, 'C5.0 Joint needs both starting line-ups. Nothing was predicted and no other model was used.');
   const chosen = RUNS.find((r) => r.runId === runId);
   if (!chosen) throw new VortexError(404, `Model run ${runId.slice(0, 12)} is not available on this server. Nothing was predicted and no other model was used.`);
+  return chosen;
+}
+async function fixtureOf(sourceMatchId: number) {
   const f = (await getPool().query(`SELECT ${FIXTURE}, (${OPEN}) AS open FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.source_match_id = $1`, [sourceMatchId])).rows[0];
   if (!f) throw new VortexError(404, 'This match is not in the season calendar.');
+  return f;
+}
+const notOpen = () => new VortexError(409, 'This match has started or is not open for predictions. Predictions are stored only before kickoff.');
+function make(chosen: VortexRun, f: { competition_id: number; home_id: number; away_id: number }) {
+  try { return predictVortex(chosen.run, f.competition_id, f.home_id, f.away_id); } catch (e) {
+    if (e instanceof NotCovered) throw new VortexError(409, `${e.message}. Nothing was predicted and no other model was used.`);
+    throw e;
+  }
+}
+
+/** A forecast that is shown but not saved, with the x.5 lines on which it is not nearly certain. */
+export async function previewPrediction(sourceMatchId: number, runId: string) {
+  const chosen = chosenRun(runId), f = await fixtureOf(sourceMatchId);
+  if (!f.open) throw notOpen();
+  const made = make(chosen, f);
+  return { fixture: f, runId, model: chosen.run.model, name: chosen.run.name, type: chosen.run.type, version: chosen.run.version,
+    sides: Object.fromEntries(SIDES.map((s) => {
+      const { expected, forecast } = made[s];
+      let under = 0;
+      const over = forecast.pmf.map((p, k) => { under = Math.min(1, under + p); return { line: k + 0.5, over: 1 - under, under }; }).filter((x) => x.over > 0.05 && x.under > 0.05);
+      return [s, { expected, ...forecast, over }];
+    })) as Record<Side, Numbers & { over: { line: number; over: number; under: number }[] }> };
+}
+
+async function store(chosen: VortexRun, f: { id: number; competition_id: number; home_id: number; away_id: number }, by?: 'archive') {
+  const made = make(chosen, f), sha256 = identity(chosen.text);
+  return withTransaction(async (c) => {
+    await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
+    await c.query('INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+      [sha256, chosen.run.version, chosen.run.training.trained_until, chosen.text, CODE]);
+    const n = (await c.query(`INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, market, side, model_status, expected, forecast)
+      SELECT $1, $2, $3, $4, '${VORTEX_MARKET}', r.side, 'preliminary', r.expected, r.forecast FROM jsonb_to_recordset($5::jsonb) AS r(side text, expected numeric, forecast jsonb)
+      ON CONFLICT (source, source_match_id, model_sha256, market, side) DO NOTHING`,
+    [f.id, f.home_id, f.away_id, sha256, JSON.stringify(SIDES.map((side) => ({ side, expected: made[side].expected, forecast: { ...made[side].forecast, ...(by && { by }) } })))])).rowCount ?? 0;
+    if (n !== 0 && n !== SIDES.length) throw new Error('incomplete prediction');
+    return n;
+  });
+}
+
+/** Archived for every match from this many days before kickoff: the models Luka chose to compare. C5.0 Joint cannot be here, it needs line-ups. */
+const AUTOMATIC = ['B2', 'C4', 'C5'];
+export const TEAM_ARCHIVE_DAYS = 10;
+
+/** Archives the runs in AUTOMATIC for every open match of the next days. They are fixed, so each match gets one forecast a run. */
+export async function archiveTeams() {
+  const db = getPool(), runs = RUNS.filter((r) => AUTOMATIC.includes(r.run.model));
+  const fixtures = (await db.query(`SELECT ${FIXTURE} FROM season_fixtures f ${TEAMS} WHERE f.source = 'whoscored' AND f.tournament_source_id = ANY($1::int[]) AND ${OPEN}
+    AND f.start_time_utc < now() + $2 * interval '1 day' ORDER BY f.start_time_utc, f.source_match_id`, [LEAGUES.map((l) => l.id), TEAM_ARCHIVE_DAYS])).rows as { id: number; competition_id: number; home_id: number; away_id: number }[];
+  let predictions = 0;
+  const errors: string[] = [], notCovered: string[] = [];
+  for (const r of runs) {
+    const have = new Set((await db.query(`SELECT DISTINCT source_match_id AS id FROM matchup_predictions WHERE source = 'whoscored' AND market = '${VORTEX_MARKET}' AND model_sha256 = $1 AND source_match_id = ANY($2::int[])`, [identity(r.text), fixtures.map((f) => f.id)])).rows.map((x) => x.id));
+    for (const f of fixtures) {
+      if (have.has(f.id)) continue;
+      try { predictions += await store(r, f, 'archive'); } catch (e) {
+        if (e instanceof VortexError) { notCovered.push(`${f.id} ${r.run.model}`); continue; }
+        errors.push(`match ${f.id}, ${r.run.model}: ${(e as Error).message}`);
+        if (['55P03', '57014'].includes((e as { code?: string }).code ?? '')) break;      // timed out: the next run tries again
+      }
+    }
+  }
+  if (errors.length) throw new Error(`${errors.length} VORTEX Team forecasts not archived (${predictions / SIDES.length} were): ${errors.slice(0, 5).join('; ')}`);
+  return { models: runs.map((r) => r.run.version), openFixtures: fixtures.length, predictions, notCovered };
+}
+
+let timer: NodeJS.Timeout | null = null;
+/** After an import, which can also bring new fixtures. The scheduled task is the safety net. */
+export function archiveTeamsSoon(ms = 120_000) {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => { timer = null; archiveTeams().catch((e) => console.error('[vortex] archive after import failed:', (e as Error).message)); }, ms);
+  timer.unref();
+}
+
+/** Predicts one match with one run and archives it. The same run asked again returns what is already archived. */
+export async function createPrediction(sourceMatchId: number, runId: string, by?: 'archive') {
+  const chosen = chosenRun(runId), f = await fixtureOf(sourceMatchId);
   const find = async () => {
     const fixture = (await stored('p.source_match_id = $1', [sourceMatchId]))[0];
     return fixture?.predictions.some((p) => p.runId === runId) ? fixture : null;
   };
   const old = await find();
   if (old) return { created: false, runId, fixture: old };
-  if (!f.open) throw new VortexError(409, 'This match has started or is not open for predictions. Predictions are stored only before kickoff.');
-  let made: ReturnType<typeof predictVortex>;
-  try { made = predictVortex(chosen.run, f.competition_id, f.home_id, f.away_id); } catch (e) {
-    if (e instanceof NotCovered) throw new VortexError(409, `${e.message}. Nothing was predicted and no other model was used.`);
-    throw e;
-  }
-  const sha256 = crypto.createHash('sha256').update(`${chosen.text}\n${CODE}`).digest('hex');
+  if (!f.open) throw notOpen();
   let rows = 0;
   try {
-    rows = await withTransaction(async (c) => {
-      await c.query(`SET LOCAL lock_timeout = '10s'; SET LOCAL statement_timeout = '30s'`);
-      await c.query('INSERT INTO matchup_models (sha256, version, trained_until, params, code) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
-        [sha256, chosen.run.version, chosen.run.training.trained_until, chosen.text, CODE]);
-      const n = (await c.query(`INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, market, side, model_status, expected, forecast)
-        SELECT $1, $2, $3, $4, '${VORTEX_MARKET}', r.side, 'preliminary', r.expected, r.forecast FROM jsonb_to_recordset($5::jsonb) AS r(side text, expected numeric, forecast jsonb)
-        ON CONFLICT (source, source_match_id, model_sha256, market, side) DO NOTHING`,
-      [sourceMatchId, f.home_id, f.away_id, sha256, JSON.stringify(SIDES.map((side) => ({ side, ...made[side] })))])).rowCount ?? 0;
-      if (n !== 0 && n !== SIDES.length) throw new Error('incomplete prediction');
-      return n;
-    });
+    rows = await store(chosen, f, by);
   } catch (e) {
     // The database has the last word on time: the match may have started between the check above and the insert.
     if ((e as { code?: string }).code === 'P0001') throw new VortexError(409, `Not saved: ${(e as Error).message}`);

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import KairosValue from './KairosValue.tsx';
 import { Distribution } from './Matchup.tsx';
+import Results, { SavedForMatch, SavePanel } from './Saved.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
 
 type Side = 'home' | 'away' | 'total';
@@ -94,6 +95,8 @@ function Forecast({ id }: { id: string }) {
           <Clubs m={m} f={f} />
         </Panel>
       )}
+      {d.status === 'available' && <SavePanel key={m.snapshot} market="offsides" f={f} model={m.name} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
+      <SavedForMatch id={f.id} />
       <KairosValue key={f.id} d={d} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>
@@ -152,8 +155,8 @@ function Record({ league }: { league: string }) {
 
 export default function Kairos() {
   // League, match and view are in the address, so a forecast can be linked to and survives a reload.
-  const info = useInfo(), [params, setParams] = useSearchParams(), league = params.get('league') ?? '', match = params.get('match') ?? '', view = params.get('view') === 'record' ? 'record' : 'forecast';
-  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab: 'kairos', view: view === 'record' ? view : '', league, match, ...next }).filter(([, v]) => v)), { replace: true });
+  const info = useInfo(), [params, setParams] = useSearchParams(), league = params.get('league') ?? '', match = params.get('match') ?? '', asked = params.get('view'), view = asked === 'record' || asked === 'saved' ? asked : 'forecast';
+  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ tab: 'kairos', view: view === 'forecast' ? '' : view, league, match, ...next }).filter(([, v]) => v)), { replace: true });
   const fixtures = useQuery({ queryKey: ['kairos-fixtures', league], enabled: !!league, queryFn: () => api(`/api/kairos/fixtures${qs({ competitionId: league })}`) });
   if (info.isLoading) return <Loading />;
   if (info.error) return <ErrorBox error={info.error} />;
@@ -161,8 +164,8 @@ export default function Kairos() {
   const list = fixtures.data?.fixtures ?? [];
   return (
     <>
-      <div className="tabs"><button className={view === 'forecast' ? 'on' : ''} onClick={() => go({ view: '' })}>Forecast</button><button className={view === 'record' ? 'on' : ''} onClick={() => go({ view: 'record' })}>Record</button></div>
-      <Panel>
+      <div className="tabs"><button className={view === 'forecast' ? 'on' : ''} onClick={() => go({ view: '' })}>Forecast</button><button className={view === 'saved' ? 'on' : ''} onClick={() => go({ view: 'saved' })}>Saved</button><button className={view === 'record' ? 'on' : ''} onClick={() => go({ view: 'record' })}>Record</button></div>
+      {view === 'saved' ? <Results market="offsides" /> : <><Panel>
         <div className="mu-form">
           <div className="field"><label htmlFor="ka-league">League</label>
             <select id="ka-league" value={league} onChange={(e) => go({ league: e.target.value, match: '' })}>
@@ -177,7 +180,7 @@ export default function Kairos() {
         </div>
         {fixtures.error && <ErrorBox error={fixtures.error} />}
       </Panel>
-      {view === 'record' ? <Record league={league} /> : <>{match && <Forecast key={match} id={match} />}<About info={info.data} /></>}
+      {view === 'record' ? <Record league={league} /> : <>{match && <Forecast key={match} id={match} />}<About info={info.data} /></>}</>}
     </>
   );
 }
