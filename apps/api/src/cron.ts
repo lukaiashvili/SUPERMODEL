@@ -4,6 +4,7 @@
 //   import-monitor   recover jobs whose lease expired, process due retries, summarize the queue
 //   matchup-archive  store the Matchup forecast of every match that has not started (once per fitted model)
 //   kairos-archive   store the KAIROS offside forecasts of the next days, again whenever new results were imported
+//   maximus-archive  the same for the MAXIMUS throw-in forecasts
 //   weekly-backup    full backup to the private bucket when the newest verified copy is a week old (keeps 4)
 //
 // Model retraining is added here once the ML service exists; it is not part of this file yet.
@@ -12,6 +13,7 @@ import { getPool, closePool } from '@fa/db';
 import { runWeeklyBackup, storeConfigured } from '@fa/db/src/backup-store.ts';
 import { claimNextJob, processJob, recoverExpiredLeases } from '@fa/importer';
 import { archiveKairos } from './kairos.ts';
+import { archiveMaximus } from './maximus.ts';
 import { archiveMatchup } from './matchup-archive.ts';
 
 const workerId = `cron:${os.hostname()}:${process.pid}`;
@@ -43,13 +45,18 @@ async function kairosArchive(): Promise<TaskResult> {
   return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
 }
 
+async function maximusArchive(): Promise<TaskResult> {
+  const r = await archiveMaximus();
+  return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
+}
+
 async function weeklyBackup(): Promise<TaskResult> {
   if (!storeConfigured()) return { status: 'skipped', detail: { reason: 'backup bucket not configured' } };
   const r = await runWeeklyBackup({ force: process.env.CRON_FORCE_BACKUP === '1' });
   return { status: r.status === 'created' ? 'succeeded' : 'skipped', detail: r };
 }
 
-const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'weekly-backup': weeklyBackup };
+const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'maximus-archive': maximusArchive, 'weekly-backup': weeklyBackup };
 
 async function run() {
   const only = process.argv[2];
