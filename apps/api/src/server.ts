@@ -13,6 +13,7 @@ import { backupDownloadRoutes } from './routes/backups.ts';
 import { vortexRoutes } from './routes/vortex.ts';
 import { vortexPlayerRoutes } from './routes/vortex-player.ts';
 import { archiveAfterImports, kairosRoutes } from './routes/kairos.ts';
+import { kairosValueRoutes } from './routes/kairos-value.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = Fastify({
@@ -96,6 +97,7 @@ await app.register(publicRoutes, { prefix: '/api' });
 await app.register(vortexRoutes, { prefix: '/api' });
 await app.register(vortexPlayerRoutes, { prefix: '/api' });
 await app.register(kairosRoutes, { prefix: '/api' });
+await app.register(kairosValueRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(captureRoutes, { prefix: '/api' });
 await app.register(backupDownloadRoutes, { prefix: '/api' });

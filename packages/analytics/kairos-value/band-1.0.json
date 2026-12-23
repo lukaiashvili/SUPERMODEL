@@ -1,0 +1,105 @@
+{
+ "version": "kairos-band-1.0",
+ "modelId": "f5540fc8218f645bbce1fda207529adb4a931717bbd524d131fa9fffccccdf7d",
+ "method": "Simultaneous 95% band of the average calibration curve (all half lines, both sides, all three markets), larger of league-week and league-month bootstrap",
+ "evidence": {
+  "matches": 714,
+  "from": "2026-08-15T17:30:00+00:00",
+  "until": "2026-12-21T20:00:00+00:00",
+  "leagueWeeks": 71,
+  "leagueMonths": 25,
+  "draws": 3000
+ },
+ "range": [
+  0.1,
+  0.9
+ ],
+ "critical": 2.7942,
+ "markets": {
+  "home": {
+   "a": 0.024323996,
+   "b": 1.0229661,
+   "cov": {
+    "leagueWeek": [
+     0.004007529,
+     4.3928558e-05,
+     0.0013918283
+    ],
+    "leagueMonth": [
+     0.0060980819,
+     0.00050372942,
+     0.001270819
+    ]
+   }
+  },
+  "away": {
+   "a": -0.021078241,
+   "b": 1.0683564,
+   "cov": {
+    "leagueWeek": [
+     0.0039948015,
+     0.00082250778,
+     0.0020168501
+    ],
+    "leagueMonth": [
+     0.0040685733,
+     0.0018653479,
+     0.0029182248
+    ]
+   }
+  },
+  "total": {
+   "a": 0.014814302,
+   "b": 1.0275906,
+   "cov": {
+    "leagueWeek": [
+     0.0042211192,
+     0.00037707651,
+     0.001021229
+    ],
+    "leagueMonth": [
+     0.0058437037,
+     0.00076083049,
+     0.00069971268
+    ]
+   }
+  }
+ },
+ "leagues": {
+  "2": {
+   "name": "Premier League",
+   "matches": 150,
+   "logScoreVsTeamAverage": -0.1012,
+   "upper95": -0.0421,
+   "demonstrated": true
+  },
+  "4": {
+   "name": "LaLiga",
+   "matches": 171,
+   "logScoreVsTeamAverage": -0.1583,
+   "upper95": -0.0971,
+   "demonstrated": true
+  },
+  "5": {
+   "name": "Serie A",
+   "matches": 150,
+   "logScoreVsTeamAverage": -0.1403,
+   "upper95": -0.0399,
+   "demonstrated": true
+  },
+  "3": {
+   "name": "Bundesliga",
+   "matches": 117,
+   "logScoreVsTeamAverage": -0.084,
+   "upper95": -0.0283,
+   "demonstrated": true
+  },
+  "22": {
+   "name": "Ligue 1",
+   "matches": 126,
+   "logScoreVsTeamAverage": -0.017,
+   "upper95": 0.031,
+   "demonstrated": false
+  }
+ }
+}

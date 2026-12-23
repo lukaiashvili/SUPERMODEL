@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
+import KairosValue from './KairosValue.tsx';
 import { Distribution } from './Matchup.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
 
@@ -93,6 +94,7 @@ function Forecast({ id }: { id: string }) {
           <Clubs m={m} f={f} />
         </Panel>
       )}
+      <KairosValue key={f.id} d={d} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>
   );

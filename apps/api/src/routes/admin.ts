@@ -8,6 +8,7 @@ import { captureTokenAdminRoutes } from './capture.ts';
 import { backupAdminRoutes, storedBackupAdminRoutes } from './backups.ts';
 import { vortexAdminRoutes } from './vortex.ts';
 import { vortexPlayerAdminRoutes } from './vortex-player.ts';
+import { kairosValueAdminRoutes } from './kairos-value.ts';
 
 export async function adminRoutes(app: FastifyInstance) {
   const db = getPool();
@@ -22,6 +23,7 @@ export async function adminRoutes(app: FastifyInstance) {
   await app.register(storedBackupAdminRoutes);
   await app.register(vortexAdminRoutes);
   await app.register(vortexPlayerAdminRoutes);
+  await app.register(kairosValueAdminRoutes);
 
   // Read-only end-to-end audit (SQL evidence + raw-source comparison) of one match.
   app.get('/audit/:sourceMatchId', async (req) => {
