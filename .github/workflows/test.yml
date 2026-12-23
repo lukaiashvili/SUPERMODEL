@@ -93,6 +93,15 @@ jobs:
           node --import tsx apps/api/scripts/maximus-test.mts
           npm run backup -- backup "$RUNNER_TEMP/maximus-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/maximus-backup/*
+      # The learning, archive and page of the foul engine.
+      - name: HECTOR predictions
+        run: |
+          node scripts/temp-db.mjs create fa_hector_test "$RUNNER_TEMP/hector-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/hector-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/hector-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/hector-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/hector-backup/*
       # Saving by hand in every market, and the results. Restored too: saves of started matches must survive a restore.
       - name: Saved forecasts
         run: |

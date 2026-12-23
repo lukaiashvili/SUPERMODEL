@@ -15,6 +15,7 @@ import { vortexPlayerRoutes } from './routes/vortex-player.ts';
 import { archiveAfterImports, kairosRoutes } from './routes/kairos.ts';
 import { kairosValueRoutes } from './routes/kairos-value.ts';
 import { archiveMaximusAfterImports, maximusRoutes } from './routes/maximus.ts';
+import { archiveHectorAfterImports, hectorRoutes } from './routes/hector.ts';
 import { savedRoutes } from './routes/saved.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -96,6 +97,7 @@ if (process.env.LOCAL_CAPTURE === 'true') {
 
 archiveAfterImports(app);
 archiveMaximusAfterImports(app);
+archiveHectorAfterImports(app);
 archiveTeamsAfterImports(app);
 await app.register(publicRoutes, { prefix: '/api' });
 await app.register(vortexRoutes, { prefix: '/api' });
@@ -103,6 +105,7 @@ await app.register(vortexPlayerRoutes, { prefix: '/api' });
 await app.register(kairosRoutes, { prefix: '/api' });
 await app.register(kairosValueRoutes, { prefix: '/api' });
 await app.register(maximusRoutes, { prefix: '/api' });
+await app.register(hectorRoutes, { prefix: '/api' });
 await app.register(savedRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(captureRoutes, { prefix: '/api' });
