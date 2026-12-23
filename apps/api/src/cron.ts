@@ -5,6 +5,7 @@
 //   matchup-archive  store the Matchup forecast of every match that has not started (once per fitted model)
 //   kairos-archive   store the KAIROS offside forecasts of the next days, again whenever new results were imported
 //   maximus-archive  the same for the throw-in forecasts of MAXIMUS and Achilles
+//   hector-archive   the same for the foul forecasts of Hector
 //   vortex-archive   the VORTEX Team shot forecasts of B2, C4 and C5 for the same days, once per match
 //   weekly-backup    full backup to the private bucket when the newest verified copy is a week old (keeps 4)
 //
@@ -13,6 +14,7 @@ import os from 'node:os';
 import { getPool, closePool } from '@fa/db';
 import { runWeeklyBackup, storeConfigured } from '@fa/db/src/backup-store.ts';
 import { claimNextJob, processJob, recoverExpiredLeases } from '@fa/importer';
+import { archiveHector } from './hector.ts';
 import { archiveKairos } from './kairos.ts';
 import { archiveMaximus } from './maximus.ts';
 import { archiveTeams } from './vortex.ts';
@@ -52,6 +54,11 @@ async function maximusArchive(): Promise<TaskResult> {
   return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
 }
 
+async function hectorArchive(): Promise<TaskResult> {
+  const r = await archiveHector();
+  return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
+}
+
 async function vortexArchive(): Promise<TaskResult> {
   const r = await archiveTeams();
   return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
@@ -63,7 +70,7 @@ async function weeklyBackup(): Promise<TaskResult> {
   return { status: r.status === 'created' ? 'succeeded' : 'skipped', detail: r };
 }
 
-const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'maximus-archive': maximusArchive, 'vortex-archive': vortexArchive, 'weekly-backup': weeklyBackup };
+const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'maximus-archive': maximusArchive, 'hector-archive': hectorArchive, 'vortex-archive': vortexArchive, 'weekly-backup': weeklyBackup };
 
 async function run() {
   const only = process.argv[2];

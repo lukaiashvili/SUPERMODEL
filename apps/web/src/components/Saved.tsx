@@ -7,9 +7,11 @@ import { Empty, ErrorBox, Loading, Panel, fmtDate, modelName } from './ui.tsx';
 // Saving a forecast and seeing what became of it: the same for every market.
 type Side = 'home' | 'away' | 'total';
 type Kind = 'REAL' | 'TEST';
-type Market = 'shots' | 'offsides' | 'throwins';
+type Market = 'shots' | 'offsides' | 'throwins' | 'fouls';
 const SIDES: Side[] = ['home', 'away', 'total'];
-export const MARKET: Record<Market | 'players', string> = { shots: 'Shots, Team', players: 'Shots, Players', offsides: 'Offsides', throwins: 'Throw Ins' };
+export const MARKET: Record<Market | 'players', string> = { shots: 'Shots, Team', players: 'Shots, Players', offsides: 'Offsides', throwins: 'Throw Ins', fouls: 'Fouls' };
+/** The forecast query that shows whether it is archived, asked again after a save. */
+const FORECAST: Partial<Record<Market, string>> = { offsides: 'kairos-forecast', throwins: 'maximus-forecast', fouls: 'hector-forecast' };
 const KIND: Record<Kind, string> = { REAL: 'A forecast you want to be judged by. Counts in the results.', TEST: 'Only trying something out. Its results are kept apart.' };
 const STATUS: Record<string, [string, string]> = {
   waiting: ['s-pending', 'Waiting'], scored: ['s-collected', 'Result attached'], unverified: ['s-partial', 'Result not verified'], kickoff_unclear: ['s-partial', 'Not provably before kickoff'],
@@ -36,7 +38,7 @@ export function SavePanel({ market, f, model, snapshot, sides, opensAt }: { mark
   const client = useQueryClient(), [picks, setPicks] = useState<Partial<Record<Side, string>>>({}), [choosing, setChoosing] = useState(false);
   const save = useMutation({
     mutationFn: (b: any) => api('/api/admin/saved', { method: 'POST', admin: true, body: b }),
-    onSuccess: () => { for (const k of ['saved', 'vortex-comparison', `${market === 'offsides' ? 'kairos' : 'maximus'}-forecast`]) client.invalidateQueries({ queryKey: [k] }); },
+    onSuccess: () => { for (const k of ['saved', 'vortex-comparison', ...(FORECAST[market] ? [FORECAST[market]] : [])]) client.invalidateQueries({ queryKey: [k] }); },
   });
   const name = { home: f.home, away: f.away, total: 'Match total' }, early = !!opensAt && +opensAt > Date.now();
   const chosen = SIDES.flatMap((s) => { const [bet, line] = picks[s]?.split(' ') ?? []; return bet ? [{ side: s, bet, line: Number(line) }] : []; });

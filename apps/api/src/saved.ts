@@ -10,12 +10,13 @@
 // Player forecasts belong to line-ups and are saved by vortex-player.ts; here they are only read, so that all results stand in one list.
 import type { PoolClient } from 'pg';
 import { getPool, withTransaction } from '@fa/db';
+import { archiveHector, hectorActuals, hectorForecast } from './hector.ts';
 import { archiveKairos, ARCHIVE_DAYS, kairosActuals, kairosForecast } from './kairos.ts';
 import { archiveMaximus, maximusActuals, maximusForecast } from './maximus.ts';
 import { createPrediction, runIdentity, savedTeams, type Status } from './vortex.ts';
 import { savedPlayerForecasts } from './vortex-player.ts';
 
-export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins' } as const;
+export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins', fouls: 'team_fouls' } as const;
 export type Market = keyof typeof MARKETS;
 export type Kind = 'REAL' | 'TEST';
 type Side = 'home' | 'away' | 'total';
@@ -34,6 +35,13 @@ interface Row { id: string; side: Side; pmf: number[] }
 const archivedRows = async (market: Market, matchId: number, sha: string): Promise<Row[]> => (await getPool().query(`SELECT id, side, forecast->'pmf' AS pmf FROM matchup_predictions
   WHERE source = 'whoscored' AND source_match_id = $1 AND market = $2 AND model_sha256 = $3`, [matchId, MARKETS[market], sha])).rows;
 
+/** Markets whose model learns from every import: a forecast is named by the state it was made from. */
+const LEARNING = {
+  offsides: { forecast: kairosForecast, archive: archiveKairos, actuals: kairosActuals },
+  throwins: { forecast: maximusForecast, archive: archiveMaximus, actuals: maximusActuals },
+  fouls: { forecast: hectorForecast, archive: archiveHector, actuals: hectorActuals },
+};
+
 /** The archived forecast the user looked at. If it is not archived yet, it is archived now, in the way its market always does it. */
 async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Row[] }> {
   if (q.market === 'shots') {
@@ -41,7 +49,7 @@ async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Ro
     const sha = runIdentity(q.snapshot)!;
     return { sha, rows: await archivedRows(q.market, q.matchId, sha) };
   }
-  const f = q.market === 'offsides' ? await kairosForecast(q.matchId) : await maximusForecast(q.matchId);
+  const engine = LEARNING[q.market], f = await engine.forecast(q.matchId);
   if (f.status !== 'available') throw new SaveError(409, `Not saved: ${f.reason}`);
   if (!f.models.some((m: { snapshot: string }) => m.snapshot === q.snapshot)) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
   let rows = await archivedRows(q.market, q.matchId, q.snapshot);
@@ -49,7 +57,7 @@ async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Ro
     if (+f.fixture.kickoff_at > Date.now() + ARCHIVE_DAYS * 86_400_000) throw new SaveError(409, `Not saved: this forecast still changes with every round. It can be saved from ${ARCHIVE_DAYS} days before kickoff.`);
     // The whole archive run, not this match alone: the Record must not consist of the matches somebody picked.
     let failed = '';
-    await (q.market === 'offsides' ? archiveKairos() : archiveMaximus()).catch((e: Error) => { failed = e.message; });
+    await engine.archive().catch((e: Error) => { failed = e.message; });
     rows = await archivedRows(q.market, q.matchId, q.snapshot);
     if (rows.length !== SIDES.length) { if (failed) console.error('[saved] archive before saving failed:', failed); throw new SaveError(409, 'Not saved: the forecast could not be archived. Try again in a minute.'); }
   }
@@ -122,8 +130,8 @@ export async function savedForecasts(q: { matchId?: number; competitionId?: numb
     WHERE p.source = 'whoscored' AND p.market LIKE 'saved/%' AND ${where} ORDER BY p.id`, params)).rows;
   const teams = await savedTeams(where, params), players = await savedPlayerForecasts(where, params);
   const of = (m: Market) => [...new Set(marks.filter((r) => r.market.startsWith(`saved/${MARKETS[m]}/`)).map((r) => r.id as number))];
-  const [offsides, throwins] = await Promise.all([of('offsides'), of('throwins')].map((ids, i) => (ids.length ? (i ? maximusActuals : kairosActuals)(ids) : new Map())));
-  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins };
+  const [offsides, throwins, fouls] = await Promise.all((['offsides', 'throwins', 'fouls'] as const).map((m) => { const ids = of(m); return ids.length ? LEARNING[m].actuals(ids) : new Map(); }));
+  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins, fouls };
 
   const items: Item[] = [], by = new Map<string, any[]>();
   for (const r of marks) { const [, name, kind] = r.market.split('/'), k = `${r.id}/${name}/${kind}/${r.model_sha256}`; by.set(k, [...(by.get(k) ?? []), r]); }

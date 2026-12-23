@@ -262,6 +262,23 @@ The second model under Throw Ins, chosen beside MAXIMUS. MAXIMUS itself, its fil
 - Same market, archive, cron task and Save as MAXIMUS; the engine is in the archived model row. No migration. The Record view also compares both models on
   the same matches. If Achilles cannot learn or archive, MAXIMUS still does.
 
+### Hector (fouls)
+
+Fouls committed by the home team, the away team and both together in five leagues, on the Predictions page under Fouls (`foulsCommited`, spelled as
+in the source).
+
+- Every club has a number for what it commits and one for what its opponents commit against it. The calculation is that of MAXIMUS with settings of
+  its own; `packages/analytics/src/hector.ts` calls `maximus.ts`, so a change there is a new Hector too (both files are archived with a forecast).
+- In 2,263 matches the statistic equals the foul events, the raw payload and the fouls won by the other side, without exception.
+- Settings come from 2024/25 and 2025/26 alone. On the 743 matches of 2026/27 the CRPS was 7% below the league average and 3-4% below a club's own
+  average. **Against the average of both clubs it was only 1.3-1.4% lower, and the 90% intervals contain 0.** Those matches had been used in earlier
+  research, so this is no independent proof: `services/ml/reports/hector.json`. Showing a 1% gain over that average needs about 3,500 matches.
+- Tested and left out: a shared match effect, dribbles, offensive aerials, tackles, another start for promoted clubs. The referee does help (total CRPS
+  -0.9%), but on 2026-12-24 WhoScored did not name him two and a half days before a match.
+- `python -m fa_ml.hector.release` (in `services/ml`) writes the model file and the report; it tunes nothing. The test compares the site with the
+  Python code to 1e-9.
+- Archive market `team_fouls`, after an import and in the cron task `hector-archive`; Save and Record work as for MAXIMUS. No migration.
+
 ## Status
 
 See `docs/STATUS.md`.
