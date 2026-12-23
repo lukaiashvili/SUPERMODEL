@@ -40,7 +40,7 @@ def moved(pmf, band, market, side):
 
 
 def main():
-    band = json.loads((FOLDER / "band-1.0.json").read_text(encoding="utf-8"))
+    band = json.loads((FOLDER / "band-1.1.json").read_text(encoding="utf-8"))
     table = joint(np.log([[2.0, 1.7]]), np.array([[[.05, .0005], [.0005, .05]]]), 23.398113339285747)
     pmf, cases = {"home": table[0].sum(1), "away": table[0].sum(0), "total": total(table)[0]}, []
     for market, line, over, under in CASES:

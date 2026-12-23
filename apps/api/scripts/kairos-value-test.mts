@@ -114,7 +114,7 @@ check('all three are saved, the poor prices too', real.status === 201 && r.lengt
 check('a saved row holds the prices, the whole analysis and every version', r.every((s: any) => {
   const m = all.markets[s.side], x = s.result;
   return s.line === m.line && s.over === m.over.odds && s.predictionId === m.predictionId && isDeepStrictEqual(x.over, m.over) && isDeepStrictEqual(x.under, m.under) && x.status === m.status && x.overround === m.overround
-    && x.kairos.snapshot === snap && x.engine.sha256.length === 64 && x.uncertainty === 'kairos-band-1.0' && s.enteredAt < s.kickoffAt && isDeepStrictEqual(x.warnings, m.warnings);
+    && x.kairos.snapshot === snap && x.engine.sha256.length === 64 && x.uncertainty === 'kairos-band-1.1' && s.enteredAt < s.kickoffAt && isDeepStrictEqual(x.warnings, m.warnings);
 }), r);
 const archived = (await db.query(`SELECT s.side, s.line::float8 AS line, s.over_odds::float8 AS over, s.under_odds::float8 AS under, s.result, p.forecast->'pmf' AS pmf, v.params FROM kairos_odds_snapshots s JOIN matchup_predictions p ON p.id = s.prediction_id JOIN matchup_models v ON v.sha256 = s.value_model_sha256`)).rows;
 check('every saved result can be repeated from the archive alone', archived.length === 3 && archived.every((a) => { const e = evaluate(a.params.uncertainty, a.side, a, a.pmf, { competition: 2, modelId: a.result.kairos.modelId, missingMatches: a.result.kairos.missingMatches }); return isDeepStrictEqual(JSON.parse(JSON.stringify([e.over, e.under, e.status])), [a.result.over, a.result.under, a.result.status]); }));

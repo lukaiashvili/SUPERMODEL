@@ -38,7 +38,7 @@ const WARNING: Record<string, string> = {
   league: 'In this league KAIROS has not been shown to beat a simple team average.',
   range: 'A probability here is outside the 10–90% range on which KAIROS was checked, so there is no conservative EV.',
   band_model: 'The average error was measured for another version of KAIROS.',
-  confidence: 'To break even, KAIROS would have to be trusted more than the bookmaker.',
+  confidence: 'To break even, KAIROS would need more trust than the experimental limit allows.',
   moved: 'The match was moved after this forecast was archived. The archived forecast is used, not the one shown above.',
 };
 export const StatusChip = ({ s }: { s: string }) => <span className={`chip ${STATUS[s][1]}`}>{STATUS[s][0]}</span>;
@@ -65,7 +65,7 @@ export function ValueResult({ m }: { m: any }) {
           {refund && row('Stake refunded', (v) => pct(v.refund), 'Average share of the stake that comes back on this line')}
           {row('EV', (v) => <span className={tone(v.ev)}>{signed(v.ev)}</span>, 'Expected return per unit staked, at the real price, if KAIROS is right', true)}
           {row('Conservative EV *', (v) => (v.evLow === null ? <span className="faint">not available</span> : <span className={tone(v.evLow)}>{signed(v.evLow)}</span>), 'The same after a deduction for the average error of KAIROS. Experimental.', true)}
-          {row('Needed trust in KAIROS', (v) => (v.requiredConfidence === null || v.requiredConfidence > 9.99 ? '—' : pct(v.requiredConfidence, 0)), 'How much weight KAIROS needs against the bookmaker for the bet to break even. Above 100%: it loses even if KAIROS is right.')}
+          {row('Needed trust in KAIROS **', (v) => (v.requiredConfidence === null || v.requiredConfidence > 9.99 ? '—' : pct(v.requiredConfidence, 0)), 'How much weight KAIROS needs against the bookmaker for the bet to break even. Above 100%: it loses even if KAIROS is right. The limit for a candidate is experimental.')}
         </tbody>
       </table>
       <p className="kv-foot">Bookmaker margin {pct(m.overround)}{m.kairosII && <> · KAIROS II, for comparison only: Over {pct(m.kairosII.over)}, Under {pct(m.kairosII.under)}</>}</p>
@@ -197,12 +197,13 @@ export default function KairosValue({ d }: { d: any }) {
           {calc.error && <ErrorBox error={calc.error} />}{save.error && <ErrorBox error={save.error} />}
           {save.data && <div className="notice">Saved as {save.data.saved[0].kind}: {save.data.saved.map((s: any) => `no. ${s.id} (${name[s.side as Side]})`).join(', ')}.</div>}
           <details className="kv-about">
-            <summary>* How to read this, and what it cannot tell</summary>
+            <summary>* ** How to read this, and what it cannot tell</summary>
             <p><b>EV</b> uses the real price and KAIROS’s probability as it is. On whole and quarter lines refunds and half results are included, and probabilities are given for a stake that is not refunded.</p>
-            <p><b>Conservative EV (experimental)</b> first moves every KAIROS probability against the bet by its measured average error, about 4 to 6 points near 50%. The deduction comes from {info.data?.uncertainty.evidence.matches ?? 714} matches of this season and covers every line, both sides and the choice among the three markets together, at 95%. It is about the average of many matches: a single match can be much further off, and no league was measured on its own. It is not a guaranteed lower limit.</p>
+            <p><b>Conservative EV (experimental)</b> first moves every KAIROS probability against the bet by its measured average error, about 7 to 10 points near 50%. The deduction comes from the {info.data?.uncertainty.evidence.matches ?? 262} matches of this season (from November) on which KAIROS was not tuned, although they were used once to choose between KAIROS I and II. It covers every line, both sides and the choice among the three markets together, at 95%. It is about the average of many matches: a single match can be much further off, and no league was measured on its own. It is not a guaranteed lower limit.</p>
             <p><b>Not covered:</b> KAIROS has never been compared with real bookmaker odds. It does not know line-ups, injuries or the referee. A bookmaker that knows more will look like value here and still win.</p>
             <p><b>Settlement:</b> KAIROS counts offsides as WhoScored does. A bookmaker may settle by another source (Betlive’s rules name ESPN), and how often the two differ has not been checked.</p>
-            <p>A candidate needs: a margin above 0%, a positive conservative EV, all earlier matches of both clubs imported, a league where KAIROS beat a team average, probabilities between 10% and 90%, and no more than 50% needed trust. The 50% is a judgement, not a measurement.</p>
+            <p>A candidate needs: a margin above 0%, a positive conservative EV, all earlier matches of both clubs imported, a league where KAIROS beat a team average (checked on this whole season, part of which KAIROS was tuned on, so not an independent test), probabilities between 10% and 90%, and no more than {pct(info.data?.trustLimit ?? 0.5, 0)} needed trust.</p>
+            <p><b>** The {pct(info.data?.trustLimit ?? 0.5, 0)} trust limit is experimental.</b> It is a judgement, not a measurement: without a record of real odds nobody knows how much weight KAIROS deserves against a bookmaker.</p>
           </details>
         </>}
         {history.error && <ErrorBox error={history.error} />}

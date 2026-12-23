@@ -18,7 +18,7 @@ export const VALUE_SIDES: readonly ValueSide[] = ['home', 'away', 'total'];
 export type Bet = 'over' | 'under';
 const BETS: readonly Bet[] = ['over', 'under'];
 
-/** Judgements, not findings. MARGIN catches typing errors. TRUST: a candidate may not need more trust in KAIROS than in the bookmaker. */
+/** Judgements, not findings: none of them was measured, and TRUST is experimental (change it here; the page shows this value). MARGIN catches typing errors. TRUST: a candidate may not need more trust in KAIROS than in the bookmaker. */
 export const MARGIN = [0.03, 0.15] as const, TRUST = 0.5, FAR_APART = 0.15, DEVIG_GAP = 0.02;
 export const MAX_LINE = 30, MAX_ODDS = 1000;
 const EPS = 1e-9;
@@ -30,7 +30,7 @@ export interface Band {
   markets: Record<ValueSide, { a: number; b: number; cov: { leagueWeek: Cov; leagueMonth: Cov } }>;
   leagues: Record<string, { name: string; matches: number; logScoreVsTeamAverage: number; upper95: number; demonstrated: boolean }>;
 }
-export const loadBand = (file: URL = new URL('../kairos-value/band-1.0.json', import.meta.url)): Band => JSON.parse(fs.readFileSync(file, 'utf8'));
+export const loadBand = (file: URL = new URL('../kairos-value/band-1.1.json', import.meta.url)): Band => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 // ---------------------------------------------------------------- settlement
 const halves = (line: number) => (Number.isInteger(line * 2) ? [line] : [line - 0.25, line + 0.25]);

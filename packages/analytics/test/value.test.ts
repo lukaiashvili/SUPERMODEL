@@ -109,38 +109,39 @@ test('home, away and total use their own distribution; the total comes from the 
 
 test('uncertainty: the band moves every probability against the bet, on both sides and at every line', () => {
   for (const s of VALUE_SIDES) for (let p = 0.1; p <= 0.9; p += 0.01) {
-    const b = bounds(band, s, p)!; assert.ok(b.low < p && b.high > p && b.low > p - 0.1 && b.high < p + 0.1, `${s} ${p}`);
+    const b = bounds(band, s, p)!; assert.ok(b.low < p && b.high > p && b.low > p - 0.12 && b.high < p + 0.12, `${s} ${p}`);
   }
-  near(0.5 - bounds(band, 'home', 0.5)!.low, 0.055, 'home at 50%', 5e-4); near(bounds(band, 'home', 0.5)!.high - 0.5, 0.061, 'home at 50%, upwards', 5e-4);
-  near(0.5 - bounds(band, 'away', 0.5)!.low, 0.050, 'away', 5e-4); near(0.5 - bounds(band, 'total', 0.5)!.low, 0.053, 'total', 5e-4);
+  near(0.5 - bounds(band, 'home', 0.5)!.low, 0.070, 'home at 50%', 5e-4); near(bounds(band, 'home', 0.5)!.high - 0.5, 0.080, 'home at 50%, upwards', 5e-4);
+  near(0.5 - bounds(band, 'away', 0.5)!.low, 0.099, 'away', 5e-4); near(0.5 - bounds(band, 'total', 0.5)!.low, 0.086, 'total', 5e-4);
   assert.equal(bounds(band, 'home', 0.0999), null); assert.equal(bounds(band, 'home', 0.9001), null); assert.ok(bounds(band, 'home', 0.1) && bounds(band, 'home', 0.9)); assert.equal(bounds(band, 'home', NaN), null);
   for (const [side, line, o, u] of parity.cases) for (const b of BETS) { const v = run(side, line, o, u)[b]!; assert.ok(v.evLow! < v.ev); }
 });
 
 test('uncertainty is only used for the model and the leagues it was measured on', () => {
   const champion = loadKairosModels().models.find((m) => m.file.role === 'champion')!;
-  assert.equal(band.modelId, champion.modelId); assert.ok(Date.parse(band.evidence.until) < Date.parse('2026-12-24')); assert.equal(band.evidence.matches, 714);
+  assert.equal(band.modelId, champion.modelId); assert.ok(Date.parse(band.evidence.until) < Date.parse('2026-12-24')); assert.equal(band.evidence.matches, 262);
+  assert.ok(Date.parse(band.evidence.from) >= Date.parse('2026-11-03'), 'only matches KAIROS was not tuned on');
   assert.deepEqual(Object.entries(band.leagues).filter(([, l]) => l.demonstrated).map(([k]) => k).sort(), ['2', '3', '4', '5']);
   for (const l of Object.values(band.leagues)) assert.equal(l.demonstrated, l.upper95 < 0);
 });
 
 test('status: from no value to candidate', () => {
   assert.equal(status(run('home', 1.5, 1.6, 2.19)), 'no_value');
-  assert.equal(status(run('total', 3.5, 2.1, 1.66)), 'within_error');              // EV +7.3%, conservative EV -4.0%
-  const c = run('total', 3.5, 2.25, 1.58); assert.equal(c.status, 'candidate'); assert.equal(c.best, 'over'); assert.ok(c.over!.evLow! > 0 && c.over!.requiredConfidence! < 0.5);
-  const u = run('away', 1.5, 1.58, 2.25); assert.equal(u.status, 'candidate'); assert.equal(u.best, 'under');
+  assert.equal(status(run('total', 3.5, 2.1, 1.66)), 'within_error');              // EV +7.3%, conservative EV -10.7%
+  const c = run('total', 3.5, 2.5, 1.48); assert.equal(c.status, 'candidate'); assert.equal(c.best, 'over'); assert.ok(c.over!.evLow! > 0 && c.over!.requiredConfidence! < 0.5);
+  const u = run('away', 1.5, 1.45, 2.6); assert.equal(u.status, 'candidate'); assert.equal(u.best, 'under');
   // Break-even exactly at the conservative limit: nothing is left, so it is not a candidate.
   const low = bounds(band, 'total', above(pmf.total, 3))!.low; assert.equal(status(run('total', 3.5, 1 / low, 1.5)), 'within_error'); assert.equal(status(run('total', 3.5, 1 / low + 0.01, 1.5)), 'candidate');
 });
 
 test('status: good prices without the conditions for a candidate', () => {
-  const at = (more: Partial<Context>) => run('total', 3.5, 2.25, 1.58, more);
+  const at = (more: Partial<Context>) => run('total', 3.5, 2.5, 1.48, more);
   const missing = at({ missingMatches: 1 }); assert.equal(missing.status, 'unreliable_data'); assert.ok(missing.warnings.includes('missing_matches') && missing.best === null);
   assert.equal(status(at({ missingMatches: 1, competition: 22 })), 'unreliable_data');
   for (const [more, w] of [[{ competition: 22 }, 'league'], [{ competition: 999 }, 'league'], [{ modelId: 'another' }, 'band_model'], [{ moved: true }, 'moved']] as const) { const m = at(more); assert.equal(m.status, 'model_not_proven'); assert.ok(m.warnings.includes(w)); assert.equal(m.best, null); }
   const far = run('total', 7.5, 40, 1.01); assert.ok(far.over!.ev > 0 && far.over!.evLow === null && far.warnings.includes('range')); assert.equal(far.status, 'model_not_proven');
-  // A 20% margin: the price is good, but only if KAIROS is trusted more than the bookmaker.
-  const dear = evaluate(band, 'total', { line: 3.5, over: 2.25, under: 1.32 }, pmf.total, ctx); assert.ok(dear.over!.requiredConfidence! > 0.5 && dear.over!.evLow! > 0); assert.equal(dear.status, 'model_not_proven'); assert.ok(dear.warnings.includes('confidence'));
+  // A 40% margin: the price is good, but only if KAIROS is trusted more than the bookmaker.
+  const dear = evaluate(band, 'total', { line: 3.5, over: 2.38, under: 1.02 }, pmf.total, ctx); assert.ok(dear.over!.requiredConfidence! > 0.5 && dear.over!.evLow! > 0); assert.equal(dear.status, 'model_not_proven'); assert.ok(dear.warnings.includes('confidence'));
   // A weak price with missing data stays what it is; the warning is still shown.
   const weak = run('home', 1.5, 1.6, 2.19, { missingMatches: 2 }); assert.equal(weak.status, 'no_value'); assert.ok(weak.warnings.includes('missing_matches'));
 });
@@ -151,10 +152,10 @@ test('required confidence: at that share of KAIROS and the rest of the market th
 });
 
 test('ranking: conservative EV, no sum, no forced choice', () => {
-  const home = run('home', 1.5, 1.62, 2.15), away = run('away', 1.5, 1.58, 2.25), total = run('total', 3.5, 2.3, 1.56);
+  const home = run('home', 1.5, 1.62, 2.15), away = run('away', 1.5, 1.45, 2.6), total = run('total', 3.5, 2.6, 1.45);
   assert.deepEqual(rank([home, away, total]), { order: ['total', 'away', 'home'], best: 'total', candidates: 2 });
   // Higher raw EV, but only within the error of KAIROS: it does not win.
-  const loud = run('home', 3.5, 6.8, 1.09), quiet = run('away', 0.75, 1.5, 2.5);
+  const loud = run('home', 3.5, 8.2, 1.05), quiet = run('away', 0.75, 1.6, 2.3);
   assert.ok(loud.over!.ev > quiet.over!.ev && conservative(loud)! < conservative(quiet)!); assert.equal(rank([loud, quiet]).best, 'away');
   assert.equal(rank([home, run('total', 3.5, 2.1, 1.66)]).best, null);
   // A better number without the conditions stays behind a candidate, and alone it is no best market.

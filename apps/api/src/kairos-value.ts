@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { evaluate, loadBand, rank, VALUE_SIDES, VALUE_VERSION, type MarketValue, type ValueSide } from '@fa/analytics/src/value.ts';
+import { evaluate, loadBand, rank, TRUST, VALUE_SIDES, VALUE_VERSION, type MarketValue, type ValueSide } from '@fa/analytics/src/value.ts';
 import { getPool, withTransaction } from '@fa/db';
 import { kairosForecast, KairosError } from './kairos.ts';
 
@@ -23,7 +23,7 @@ export type Entries = Partial<Record<ValueSide, Entry>>;
 
 export async function valueInfo() {
   const known = (await getPool().query('SELECT name FROM bookmakers')).rows.map((r) => r.name as string), have = new Set(known.map((n) => n.toLowerCase()));
-  return { engine: { version: VALUE_VERSION, sha256: ENGINE }, uncertainty: { version: BAND.version, method: BAND.method, evidence: BAND.evidence, range: BAND.range, leagues: BAND.leagues },
+  return { engine: { version: VALUE_VERSION, sha256: ENGINE }, trustLimit: TRUST, uncertainty: { version: BAND.version, method: BAND.method, evidence: BAND.evidence, range: BAND.range, leagues: BAND.leagues },
     bookmakers: [...known, ...GEORGIAN.filter((n) => !have.has(n.toLowerCase()))].sort((a, b) => a.localeCompare(b)) };
 }
 
