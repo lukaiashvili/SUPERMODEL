@@ -245,6 +245,23 @@ Throw-ins taken by the home team, the away team and both together in five league
 - Forecasts of the next 10 days go into the prediction archive with market `team_throw_ins`: after an import, and in the cron task
   `maximus-archive`. New results add a snapshot and change none. No migration was needed. The Record view scores the last forecast before kickoff.
 
+### Achilles (throw-ins, with the course of the match)
+
+The second model under Throw Ins, chosen beside MAXIMUS. MAXIMUS itself, its file and its archived rows are unchanged.
+
+- A team that is behind takes about 19% more throw-ins than at level score, a team that is ahead 17% fewer (1,520 matches of 2024/25 and 2025/26).
+  Achilles learns every result with the effect of its real score path taken out, forecasts the goals of both teams from earlier scores, and weighs
+  every course of the match by its probability. The probabilities are calculated, not simulated.
+- **It is not more accurate than MAXIMUS in a way that matters.** On the same 743 matches of 2026/27, scored once with frozen settings, CRPS changed by
+  -0.53% (home), 0.00% (away) and -0.05% (total); LaLiga's total got slightly worse. Even with the real course known the total improves by only 0.27%.
+  Those matches had been used in earlier research, so this is no independent proof either: `services/ml/reports/achilles.json`.
+- `packages/analytics/achilles/models` holds the one model file, written by `python -m fa_ml.achilles.release`; `packages/analytics/src/achilles.ts` is the
+  site's copy of `services/ml/fa_ml/achilles`, compared to 1e-9. In the model file, `pace` lacks 1.2% of the goals (those of the very last seconds). That was
+  found after the test and moves a forecast by at most 0.0004 throw-ins, so the tested file was kept.
+- A match counts for Achilles only if its goals in `match_events` add up to its score.
+- Same market, archive, cron task and Save as MAXIMUS; the engine is in the archived model row. No migration. The Record view also compares both models on
+  the same matches. If Achilles cannot learn or archive, MAXIMUS still does.
+
 ## Status
 
 See `docs/STATUS.md`.

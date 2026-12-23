@@ -24,7 +24,7 @@
     "import:file": "npm run import:file -w @fa/importer --",
     "report": "npm run report -w @fa/importer",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test packages/importer/test/normalize.test.ts packages/importer/test/rounds.test.ts packages/analytics/test/matchup.test.ts packages/analytics/test/model-hash.test.ts packages/analytics/test/vortex.test.ts packages/analytics/test/vortex-player.test.ts packages/analytics/test/vortex-joint.test.ts packages/analytics/test/kairos.test.ts packages/analytics/test/maximus.test.ts packages/analytics/test/value.test.ts",
+    "test": "node --import tsx --test packages/importer/test/normalize.test.ts packages/importer/test/rounds.test.ts packages/analytics/test/matchup.test.ts packages/analytics/test/model-hash.test.ts packages/analytics/test/vortex.test.ts packages/analytics/test/vortex-player.test.ts packages/analytics/test/vortex-joint.test.ts packages/analytics/test/kairos.test.ts packages/analytics/test/maximus.test.ts packages/analytics/test/achilles.test.ts packages/analytics/test/value.test.ts",
     "stats:check": "node --import tsx packages/db/scripts/stats-layer-check.mts",
     "reprocess": "npm run reprocess -w @fa/importer --",
     "audit": "npm run audit -w @fa/importer --"

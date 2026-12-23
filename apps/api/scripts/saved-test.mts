@@ -39,7 +39,7 @@ let ev = 1;
 /** A finished match as the importer stores it, with its counts of shots, offsides and throw-ins [home, away]. broken: half an event stream, so nothing is proven. */
 async function play(id: number, h: number, a: number, start: number, n: { shots: number[]; offsides: number[]; throwins: number[] }, broken = false) {
   const T = [ids.get(clubs[h])!, ids.get(clubs[a])!];
-  const m = (await db.query(`INSERT INTO matches (source_id, competition_id, season_id, home_team_id, away_team_id, kickoff_at, status, import_status, last_imported_at) VALUES ($1,$2,$3,$4,$5,$6,'finished','imported',clock_timestamp()) RETURNING id`, [id, comp, season, T[0], T[1], new Date(start)])).rows[0].id;
+  const m = (await db.query(`INSERT INTO matches (source_id, competition_id, season_id, home_team_id, away_team_id, kickoff_at, status, import_status, last_imported_at, home_score, away_score) VALUES ($1,$2,$3,$4,$5,$6,'finished','imported',clock_timestamp(),0,0) RETURNING id`, [id, comp, season, T[0], T[1], new Date(start)])).rows[0].id;
   const event = async (team: number, type: string, period = 1, outcome = 'Successful') => (await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [m, ev++, team, type, period, outcome])).rows[0].id;
   for (const [i, team] of T.entries()) {
     await event(team, 'End', 1); if (!(broken && i)) await event(team, 'End', 2);
@@ -54,8 +54,8 @@ for (let w = 0; w < 3; w++) for (let i = 0; i < 6; i++) { const id = 100 + 10 * 
 fx(201, 0, 1, soon); fx(202, 2, 3, soon); fx(203, 4, 5, now + 3 * DAY); fx(204, 6, 7, now + 30 * DAY); fx(205, 8, 9, now - DAY); fx(206, 0, 2, now + 5 * DAY, { elapsed: 'Post' });
 await publish();
 
-const snap = { offsides: async (id: number) => (await call(`/kairos/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, throwins: async (id: number) => (await call(`/maximus/forecast?matchId=${id}`)).body.forecast?.snapshot };
-const K = await snap.offsides(201), M = await snap.throwins(201), line = 2.5;
+const snap = { offsides: async (id: number) => (await call(`/kairos/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, throwins: async (id: number) => (await call(`/maximus/forecast?matchId=${id}`)).body.models?.[0]?.snapshot };
+const K = await snap.offsides(201), M = await snap.throwins(201), H = (await call('/maximus/forecast?matchId=201')).body.models.find((m: any) => m.name === 'Achilles'), line = 2.5;
 
 // ---- refusals store nothing
 const none = async (name: string, status: number, why: RegExp, r: Promise<{ status: number; body: any }>) => { const before = await content(MARKS), x = await r; check(`refused: ${name}`, x.status === status && why.test(x.body.error) && isDeepStrictEqual(await content(MARKS), before), x); };
@@ -86,6 +86,8 @@ check('a TEST save stands beside the REAL one', test.status === 201 && test.body
 const two = await Promise.all([1, 2].map(() => save({ market: 'throwins', matchId: 201, snapshot: M, picks: { total: { line: 30.5, bet: 'over' } } })));
 check('throw-ins: two saves at the same moment make one', two.every((r) => r.status < 300) && two.filter((r) => r.body.created).length === 1 && Number((await content(`market LIKE 'saved/team_throw_ins/%'`)).n) === 4, two.map((r) => [r.status, r.body.error]));
 await save({ market: 'throwins', matchId: 202, snapshot: M });
+const ach = await save({ market: 'throwins', matchId: 201, snapshot: H.snapshot, picks: { total: { line: 30.5, bet: 'under' } } }), hSide = H.sides.total.over.find((o: any) => o.line === 30.5);
+check('throw-ins: Achilles is saved under its own name beside MAXIMUS, with its own chance', ach.status === 201 && ach.body.item.model === 'Achilles' && ach.body.item.sides.total.expected === H.sides.total.expected && (!hSide || near(ach.body.item.picks[0].probability, hSide.under)) && (await saved('?matchId=201')).items.filter((x: any) => x.market === 'throwins').length === 2, ach);
 const c1 = await save({ market: 'shots', matchId: 201, snapshot: C1.runId, picks: { home: { line: 5.5, bet: 'over' } } }), far = await save({ market: 'shots', matchId: 204, snapshot: B2.runId });
 check('shots: saved with the chosen model; its fixed models can be saved at any time', c1.status === 201 && c1.body.item.model.startsWith('C1') && far.status === 201, [c1, far.status]);
 
@@ -111,11 +113,12 @@ await none('a second line after kickoff', 409, /has started/, save({ market: 'sh
 await play(201, 0, 1, soon, { shots: [9, 4], offsides: [2, 1], throwins: [20, 15] });
 await play(202, 2, 3, soon, { shots: [7, 7], offsides: [1, 1], throwins: [18, 18] }, true);
 const after = await saved(), get = (id: number, market: string, kind = 'REAL', model = '') => after.items.find((x: any) => x.fixture.id === id && x.market === market && x.kind === kind && x.model.startsWith(model));
-const o = get(201, 'offsides'), t = get(201, 'offsides', 'TEST'), w = get(201, 'throwins'), s = get(201, 'shots', 'REAL', 'C1');
+const o = get(201, 'offsides'), t = get(201, 'offsides', 'TEST'), w = get(201, 'throwins', 'REAL', 'MAXIMUS'), h = get(201, 'throwins', 'REAL', 'Achilles'), s = get(201, 'shots', 'REAL', 'C1');
 check('results are attached in every market', [o, w, s].every((x) => x.status === 'scored') && o.sides.total.actual === 3 && w.sides.total.actual === 35 && s.sides.home.actual === 9 && s.sides.total.actual === 13, [o, w, s]);
 check('Over 2.5 with 3 offsides is right, Under 0.5 with 2 is wrong, and the TEST on Under is wrong', o.picks.find((p: any) => p.side === 'total').won === true && o.picks.find((p: any) => p.side === 'home').won === false && t.picks[0].won === false && w.picks[0].won === true && s.picks[0].won === true, o.picks);
+check('Achilles gets the same result, and is judged and counted for itself', h.status === 'scored' && h.sides.total.actual === 35 && h.picks[0].won === false && after.summary.find((x: any) => x.model === 'Achilles').picks.decided === 1, h);
 check('a result that is not proven judges nothing', get(202, 'throwins').status === 'unverified' && get(202, 'throwins').sides.total.actual === null && get(202, 'shots').status === 'unverified');
-const sum = (m: string, k = 'REAL') => after.summary.find((x: any) => x.market === m && x.kind === k);
+const sum = (m: string, k = 'REAL') => after.summary.find((x: any) => x.market === m && x.kind === k && x.model !== 'Achilles');
 check('the summary counts lines and ranges, REAL and TEST apart', sum('offsides').picks.decided === 2 && sum('offsides').picks.won === 1 && near(sum('offsides').picks.expected, o.picks[0].probability + o.picks[1].probability) && sum('offsides', 'TEST').picks.won === 0 && sum('throwins').matches === 2 && sum('throwins').scored === 1
   && sum('offsides').sides.total.inside === Number(o.sides.total.interval80[0] <= 3 && 3 <= o.sides.total.interval80[1]) && near(sum('offsides').sides.total.mae, Math.abs(o.sides.total.expected - 3)), after.summary);
 const record = (await call('/kairos/record')).body, compare = (await call(`/vortex/comparison?runs=${[B2, C4, C5].map((r) => r.runId).join(',')}`)).body;

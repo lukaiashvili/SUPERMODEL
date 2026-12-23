@@ -43,8 +43,7 @@ async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Ro
   }
   const f = q.market === 'offsides' ? await kairosForecast(q.matchId) : await maximusForecast(q.matchId);
   if (f.status !== 'available') throw new SaveError(409, `Not saved: ${f.reason}`);
-  const now = 'models' in f ? f.models.map((m) => m.snapshot) : [f.forecast!.snapshot];
-  if (!now.includes(q.snapshot)) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
+  if (!f.models.some((m: { snapshot: string }) => m.snapshot === q.snapshot)) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
   let rows = await archivedRows(q.market, q.matchId, q.snapshot);
   if (rows.length !== SIDES.length) {
     if (+f.fixture.kickoff_at > Date.now() + ARCHIVE_DAYS * 86_400_000) throw new SaveError(409, `Not saved: this forecast still changes with every round. It can be saved from ${ARCHIVE_DAYS} days before kickoff.`);
