@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getToken, qs } from '../api.ts';
-import { ErrorBox, Panel, fmtDate } from './ui.tsx';
+import { ErrorBox, Panel, fmtDate, modelName } from './ui.tsx';
 
 type Side = 'home' | 'away' | 'total';
 type Bet = 'over' | 'under';
@@ -22,23 +22,23 @@ const number = (s: string) => { const t = s.trim().replace(',', '.'); return t =
 const STATUS: Record<string, [string, string, string]> = {
   missing_odds: ['Odds missing', 's-unavailable', 'Enter the line and both prices to compare this market.'],
   invalid_input: ['Invalid input', 's-failed', ''],
-  no_forecast: ['No forecast', 's-unavailable', 'KAIROS has no forecast for this match.'],
+  no_forecast: ['No forecast', 's-unavailable', 'Kairon I has no forecast for this match.'],
   check_odds: ['Check the odds', 's-failed', 'The two prices leave the bookmaker no margin. One of them is probably mistyped, so no value is named.'],
-  no_value: ['No value', 's-unavailable', 'Neither side pays more than KAIROS’s probability is worth.'],
-  within_error: ['Not enough evidence', 's-partial', 'One side has a positive EV, but it disappears within the known average error of KAIROS.'],
-  unreliable_data: ['Incomplete data', 's-partial', 'The price stays positive after the deduction, but KAIROS is missing earlier matches of these clubs. Not a reliable candidate.'],
-  model_not_proven: ['Model not proven here', 's-partial', 'The numbers look good, but a condition for trusting KAIROS here is not met. See the notes below.'],
-  candidate: ['Value candidate', 's-collected', 'Positive even after the deduction for KAIROS’s average error. It still has to prove itself on real results.'],
+  no_value: ['No value', 's-unavailable', 'Neither side pays more than Kairon I’s probability is worth.'],
+  within_error: ['Not enough evidence', 's-partial', 'One side has a positive EV, but it disappears within the known average error of Kairon I.'],
+  unreliable_data: ['Incomplete data', 's-partial', 'The price stays positive after the deduction, but Kairon I is missing earlier matches of these clubs. Not a reliable candidate.'],
+  model_not_proven: ['Model not proven here', 's-partial', 'The numbers look good, but a condition for trusting Kairon I here is not met. See the notes below.'],
+  candidate: ['Value candidate', 's-collected', 'Positive even after the deduction for Kairon I’s average error. It still has to prove itself on real results.'],
 };
 const WARNING: Record<string, string> = {
   margin: 'Unusual margin (normally 3–15%). Check both prices for typing errors.',
   devig: 'The market probability depends on how the margin is removed: the power method gives {power} for Over. EV is not affected.',
-  far_apart: 'KAIROS and the bookmaker are 15 points or more apart. Check the line, and whether the bookmaker knows something KAIROS does not, such as the line-ups.',
+  far_apart: 'Kairon I and the bookmaker are 15 points or more apart. Check the line, and whether the bookmaker knows something Kairon I does not, such as the line-ups.',
   missing_matches: 'Earlier matches of these clubs are not imported or not verified. The forecast does not know them.',
-  league: 'In this league KAIROS has not been shown to beat a simple team average.',
-  range: 'A probability here is outside the 10–90% range on which KAIROS was checked, so there is no conservative EV.',
-  band_model: 'The average error was measured for another version of KAIROS.',
-  confidence: 'To break even, KAIROS would need more trust than the experimental limit allows.',
+  league: 'In this league Kairon I has not been shown to beat a simple team average.',
+  range: 'A probability here is outside the 10–90% range on which Kairon I was checked, so there is no conservative EV.',
+  band_model: 'The average error was measured for another version of Kairon I.',
+  confidence: 'To break even, Kairon I would need more trust than the experimental limit allows.',
   moved: 'The match was moved after this forecast was archived. The archived forecast is used, not the one shown above.',
 };
 export const StatusChip = ({ s }: { s: string }) => <span className={`chip ${STATUS[s][1]}`}>{STATUS[s][0]}</span>;
@@ -57,18 +57,18 @@ export function ValueResult({ m }: { m: any }) {
         <thead><tr><th />{BETS.map((b) => <th className="n" key={b}>{NAME[b]} {m.line}</th>)}</tr></thead>
         <tbody>
           {row('Bookmaker odds', (v) => v.odds.toFixed(2))}
-          {row('KAIROS probability', (v) => pct(v.probability), refund ? 'Chance to win when the stake is not refunded' : undefined)}
+          {row('Kairon I probability', (v) => pct(v.probability), refund ? 'Chance to win when the stake is not refunded' : undefined)}
           {row('Market, margin removed', (v) => pct(v.market), 'The bookmaker’s probability after its margin is taken out in proportion')}
-          {row('Edge', (v) => signed(v.edge, ' pp'), 'KAIROS minus market, in percentage points')}
+          {row('Edge', (v) => signed(v.edge, ' pp'), 'Kairon I minus market, in percentage points')}
           {row('Relative edge', (v) => signed(v.relativeEdge))}
-          {row('Fair odds', (v) => (v.fairOdds === null ? '—' : v.fairOdds.toFixed(2)), 'The price at which KAIROS sees neither gain nor loss')}
+          {row('Fair odds', (v) => (v.fairOdds === null ? '—' : v.fairOdds.toFixed(2)), 'The price at which Kairon I sees neither gain nor loss')}
           {refund && row('Stake refunded', (v) => pct(v.refund), 'Average share of the stake that comes back on this line')}
-          {row('EV', (v) => <span className={tone(v.ev)}>{signed(v.ev)}</span>, 'Expected return per unit staked, at the real price, if KAIROS is right', true)}
-          {row('Conservative EV *', (v) => (v.evLow === null ? <span className="faint">not available</span> : <span className={tone(v.evLow)}>{signed(v.evLow)}</span>), 'The same after a deduction for the average error of KAIROS. Experimental.', true)}
-          {row('Needed trust in KAIROS **', (v) => (v.requiredConfidence === null || v.requiredConfidence > 9.99 ? '—' : pct(v.requiredConfidence, 0)), 'How much weight KAIROS needs against the bookmaker for the bet to break even. Above 100%: it loses even if KAIROS is right. The limit for a candidate is experimental.')}
+          {row('EV', (v) => <span className={tone(v.ev)}>{signed(v.ev)}</span>, 'Expected return per unit staked, at the real price, if Kairon I is right', true)}
+          {row('Conservative EV *', (v) => (v.evLow === null ? <span className="faint">not available</span> : <span className={tone(v.evLow)}>{signed(v.evLow)}</span>), 'The same after a deduction for the average error of Kairon I. Experimental.', true)}
+          {row('Needed trust in Kairon I **', (v) => (v.requiredConfidence === null || v.requiredConfidence > 9.99 ? '—' : pct(v.requiredConfidence, 0)), 'How much weight Kairon I needs against the bookmaker for the bet to break even. Above 100%: it loses even if Kairon I is right. The limit for a candidate is experimental.')}
         </tbody>
       </table>
-      <p className="kv-foot">Bookmaker margin {pct(m.overround)}{m.kairosII && <> · KAIROS II, for comparison only: Over {pct(m.kairosII.over)}, Under {pct(m.kairosII.under)}</>}</p>
+      <p className="kv-foot">Bookmaker margin {pct(m.overround)}{m.kairosII && <> · Kairon II, for comparison only: Over {pct(m.kairosII.over)}, Under {pct(m.kairosII.under)}</>}</p>
       {m.warnings.length > 0 && <ul className="kv-notes">{m.warnings.map((w: string) => <li key={w}>{WARNING[w].replace('{power}', pct(m.over.marketPower))}</li>)}</ul>}
     </div>
   );
@@ -118,7 +118,7 @@ function History({ rows, name, actual, onUse }: { rows: any[]; name: Record<Side
             <tr key={`${s.id}-d`} className="mu-open"><td colSpan={actual ? 11 : 10}><div className="kv-detail">
               <ValueResult m={s.result} />
               <div className="muted">
-                <p>Forecast: {s.result.kairos.name}, version <span className="mono">{s.result.kairos.version}</span>, archived prediction no. {s.predictionId}, from {s.result.kairos.learnedMatches} learned matches (snapshot <span className="mono">{s.result.kairos.snapshot.slice(0, 12)}</span>).</p>
+                <p>Forecast: {modelName(s.result.kairos.name)}, version <span className="mono">{s.result.kairos.version}</span>, archived prediction no. {s.predictionId}, from {s.result.kairos.learnedMatches} learned matches (snapshot <span className="mono">{s.result.kairos.snapshot.slice(0, 12)}</span>).</p>
                 <p>Calculation: <span className="mono">{s.result.engine.version}</span> (<span className="mono">{s.result.engine.sha256.slice(0, 12)}</span>), uncertainty <span className="mono">{s.result.uncertainty}</span>. Kickoff known then: {fmtDate(s.kickoffAt)}.</p>
                 {onUse && <p className="vx-go"><button onClick={() => onUse(s, false)}>Use as a new price</button>{!s.replacedBy && <button onClick={() => onUse(s, true)}>Correct a mistake</button>}</p>}
               </div>
@@ -160,11 +160,11 @@ export default function KairosValue({ d }: { d: any }) {
     : 'Save every price you look at, the poor ones too. Keeping only good ones would falsify any later evaluation.';
   if (!open && !rows.length) return null;
   return (
-    <Panel title="Bookmaker Odds & Betting Value" right={champion && <span className="faint">against {champion.name} <span className="mono">{champion.version}</span> · {calc.data?.markets && calc.data.kairos?.archivedAt ? `archived ${fmtDate(calc.data.kairos.archivedAt)}` : champion.archivedAt ? `archived ${fmtDate(champion.archivedAt)}` : 'not archived yet'}</span>}>
+    <Panel title="Bookmaker Odds & Betting Value" right={champion && <span className="faint">against {modelName(champion.name)} <span className="mono">{champion.version}</span> · {calc.data?.markets && calc.data.kairos?.archivedAt ? `archived ${fmtDate(calc.data.kairos.archivedAt)}` : champion.archivedAt ? `archived ${fmtDate(champion.archivedAt)}` : 'not archived yet'}</span>}>
       <div className="kv" data-kairos-value>
         {open && <>
           <datalist id="kv-bookmakers">{(info.data?.bookmakers ?? []).map((b: string) => <option key={b} value={b} />)}</datalist>
-          {d.notImported > 0 && <div className="notice warn">{d.notImported} earlier {d.notImported === 1 ? 'match' : 'matches'} of these clubs {d.notImported === 1 ? 'is' : 'are'} missing in KAIROS. Until then no market of this fixture can be a candidate.</div>}
+          {d.notImported > 0 && <div className="notice warn">{d.notImported} earlier {d.notImported === 1 ? 'match' : 'matches'} of these clubs {d.notImported === 1 ? 'is' : 'are'} missing in Kairon I. Until then no market of this fixture can be a candidate.</div>}
           {current && <Verdict r={calc.data} name={name} />}
           <form className="kv-form" onSubmit={(e) => { e.preventDefault(); if (filled.length) { save.reset(); calc.mutate({ matchId: f.id, markets }); } }}>
             <div className="kv-cards">
@@ -198,12 +198,12 @@ export default function KairosValue({ d }: { d: any }) {
           {save.data && <div className="notice">Saved as {save.data.saved[0].kind}: {save.data.saved.map((s: any) => `no. ${s.id} (${name[s.side as Side]})`).join(', ')}.</div>}
           <details className="kv-about">
             <summary>* ** How to read this, and what it cannot tell</summary>
-            <p><b>EV</b> uses the real price and KAIROS’s probability as it is. On whole and quarter lines refunds and half results are included, and probabilities are given for a stake that is not refunded.</p>
-            <p><b>Conservative EV (experimental)</b> first moves every KAIROS probability against the bet by its measured average error, about 7 to 10 points near 50%. The deduction comes from the {info.data?.uncertainty.evidence.matches ?? 262} matches of this season (from November) on which KAIROS was not tuned, although they were used once to choose between KAIROS I and II. It covers every line, both sides and the choice among the three markets together, at 95%. It is about the average of many matches: a single match can be much further off, and no league was measured on its own. It is not a guaranteed lower limit.</p>
-            <p><b>Not covered:</b> KAIROS has never been compared with real bookmaker odds. It does not know line-ups, injuries or the referee. A bookmaker that knows more will look like value here and still win.</p>
-            <p><b>Settlement:</b> KAIROS counts offsides as WhoScored does. A bookmaker may settle by another source (Betlive’s rules name ESPN), and how often the two differ has not been checked.</p>
-            <p>A candidate needs: a margin above 0%, a positive conservative EV, all earlier matches of both clubs imported, a league where KAIROS beat a team average (checked on this whole season, part of which KAIROS was tuned on, so not an independent test), probabilities between 10% and 90%, and no more than {pct(info.data?.trustLimit ?? 0.5, 0)} needed trust.</p>
-            <p><b>** The {pct(info.data?.trustLimit ?? 0.5, 0)} trust limit is experimental.</b> It is a judgement, not a measurement: without a record of real odds nobody knows how much weight KAIROS deserves against a bookmaker.</p>
+            <p><b>EV</b> uses the real price and Kairon I’s probability as it is. On whole and quarter lines refunds and half results are included, and probabilities are given for a stake that is not refunded.</p>
+            <p><b>Conservative EV (experimental)</b> first moves every Kairon I probability against the bet by its measured average error, about 7 to 10 points near 50%. The deduction comes from the {info.data?.uncertainty.evidence.matches ?? 262} matches of this season (from November) on which Kairon I was not tuned, although they were used once to choose between Kairon I and Kairon II. It covers every line, both sides and the choice among the three markets together, at 95%. It is about the average of many matches: a single match can be much further off, and no league was measured on its own. It is not a guaranteed lower limit.</p>
+            <p><b>Not covered:</b> Kairon I has never been compared with real bookmaker odds. It does not know line-ups, injuries or the referee. A bookmaker that knows more will look like value here and still win.</p>
+            <p><b>Settlement:</b> Kairon I counts offsides as WhoScored does. A bookmaker may settle by another source (Betlive’s rules name ESPN), and how often the two differ has not been checked.</p>
+            <p>A candidate needs: a margin above 0%, a positive conservative EV, all earlier matches of both clubs imported, a league where Kairon I beat a team average (checked on this whole season, part of which Kairon I was tuned on, so not an independent test), probabilities between 10% and 90%, and no more than {pct(info.data?.trustLimit ?? 0.5, 0)} needed trust.</p>
+            <p><b>** The {pct(info.data?.trustLimit ?? 0.5, 0)} trust limit is experimental.</b> It is a judgement, not a measurement: without a record of real odds nobody knows how much weight Kairon I deserves against a bookmaker.</p>
           </details>
         </>}
         {history.error && <ErrorBox error={history.error} />}

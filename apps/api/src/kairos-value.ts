@@ -36,8 +36,8 @@ async function forecastOf(matchId: number) {
     WHERE source = 'whoscored' AND source_match_id = $1 AND market = 'team_offsides' AND model_sha256 = ANY($2::text[])`, [matchId, f.models.map((m) => m.snapshot)])).rows : [];
   const archived = (sha?: string) => new Map<ValueSide, Archived>(rows.filter((r) => r.model_sha256 === sha).map((r) => [r.side, { id: r.id, pmf: r.pmf, expected: r.expected, predictedAt: r.predicted_at }]));
   const mine = archived(champion?.snapshot), complete = VALUE_SIDES.every((s) => mine.has(s));
-  const cannot = !champion ? f.reason ?? 'There is no KAIROS forecast for this match.'
-    : !complete ? `This forecast is not archived yet, so a price cannot be tied to it. KAIROS archives by itself from ${f.archiveDays} days before kickoff and about a minute after an import.` : null;
+  const cannot = !champion ? f.reason ?? 'There is no Kairon I forecast for this match.'
+    : !complete ? `This forecast is not archived yet, so a price cannot be tied to it. Kairon I archives by itself from ${f.archiveDays} days before kickoff and about a minute after an import.` : null;
   return { f, champion, second, mine: complete ? mine : new Map<ValueSide, Archived>(), theirs: archived(second?.snapshot), cannot };
 }
 type Forecast = Awaited<ReturnType<typeof forecastOf>>;
@@ -68,7 +68,7 @@ export async function calculateValue(matchId: number, entries: Entries) {
 export async function saveValue(matchId: number, kind: Kind, snapshot: string, entries: Entries) {
   const x = await forecastOf(matchId), sides = VALUE_SIDES.filter((s) => entries[s]), who = x.f.fixture;
   if (x.cannot) throw new KairosError(409, `Not saved: ${x.cannot}`);
-  if (x.champion!.snapshot !== snapshot) throw new KairosError(409, 'Not saved: KAIROS has learned new results since you calculated. Calculate again and check the new numbers.');
+  if (x.champion!.snapshot !== snapshot) throw new KairosError(409, 'Not saved: Kairon I has learned new results since you calculated. Calculate again and check the new numbers.');
   const rows = sides.map((s) => {
     const e = entries[s]!, { bookmaker, predictionId, ...result } = compare(x, s, e);
     if (!bookmaker) throw new KairosError(400, `Not saved: the ${s} market has no bookmaker.`);

@@ -191,7 +191,8 @@ better than C4 or any other model.** C4 and P0-P3 are untouched by it.
 ### KAIROS (offsides)
 
 Offsides of the home team, the away team and the match in five leagues, on the Predictions page under Offsides. An offside belongs to
-the team that was caught (`offsidesCaught` = its `OffsidePass` events).
+the team that was caught (`offsidesCaught` = its `OffsidePass` events). The site calls the models Kairon I and Kairon II; code, archive rows and
+model files keep their first name KAIROS, because archived names and hashes cannot change (`modelName` in `apps/web`).
 
 - Every club has an attack (how often it is caught) and a defence (how often it catches opponents), adjusted for the opponents it met. Part of
   last season's knowledge is carried over and every finished match updates it. KAIROS I is the champion; KAIROS II adds manager changes and is

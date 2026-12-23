@@ -196,7 +196,7 @@ export async function kairosForecast(sourceMatchId: number) {
   const past = (await getPool().query(`SELECT f.source_match_id AS id FROM season_fixtures f WHERE f.source = 'whoscored' AND f.tournament_source_id = $1 AND f.start_time_utc < now() - interval '3 hours'
     AND coalesce(f.elapsed, '') !~* '^(post|can|abd|susp)' AND (f.home_team_source_id = ANY($2::int[]) OR f.away_team_source_id = ANY($2::int[]))`, [f.competition_id, [f.home_id, f.away_id]])).rows as { id: number }[];
   const notImported = past.filter((x) => !L.byId.has(x.id)).length;
-  let reason: string | null = MODELS.length ? null : 'No KAIROS model is available on this server.';
+  let reason: string | null = MODELS.length ? null : 'No Kairon model is available on this server.';
   const models = MODELS.flatMap((m) => {
     const no = missing(L, m, f);
     if (no) { reason = no; return []; }

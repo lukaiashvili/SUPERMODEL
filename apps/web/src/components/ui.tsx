@@ -15,6 +15,9 @@ export const fmtDate = (v: string | null | undefined, withTime = true) => {
     : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+/** The offside models were KAIROS I and II at first. That name stays in the archive, in saved forecasts and in the model files; people see this one. */
+export const modelName = (s: string) => s.replace(/KAIROS/g, 'Kairon');
+
 export const ago = (v: string | null | undefined) => {
   if (!v) return 'never';
   const s = (Date.now() - new Date(v).getTime()) / 1000;

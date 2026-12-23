@@ -137,7 +137,7 @@ check('page: expected value and every line of home, away and total, from the cha
   const part = livePage.html.split(`data-side="${s}"`)[1]?.split('</table>')[0] ?? '', x = best.sides[s];
   return part.includes(`${x.expected.toFixed(2)} offsides`) && x.over.every((o: any) => part.includes(`<td>${o.line}</td>`) && (o.over < 0.001 || o.over > 0.999 || part.includes(`${(o.over * 100).toFixed(1)}%`)));
 }));
-check('page: both models are named, with their roles', ['KAIROS I|', 'KAIROS II|', 'Champion', 'Challenger'].every((x) => livePage.text.includes(x)));
+check('page: both models carry the name people see, with their roles', !livePage.text.includes('KAIROS') && ['Kairon I|', 'Kairon II|', 'Champion', 'Challenger'].every((x) => livePage.text.includes(x)));
 const poorPage = await show('?tab=kairos&league=2&match=2104'), closedPage = await show('?tab=kairos&league=2&match=2105'), wrongPage = await show('?tab=kairos&league=2&match=999999'), recordPage = await show('?tab=kairos&view=record&league=2');
 check('page: without data the reason and no number', poorPage.text.includes('No forecast.') && poorPage.text.includes('Not enough data on Club 20099') && !poorPage.html.includes('data-side='));
 check('page: a played match shows archive and result, no new forecast', closedPage.text.includes('Forecasts are made only before kickoff') && closedPage.text.includes('Actual result') && !closedPage.html.includes('data-side='));
