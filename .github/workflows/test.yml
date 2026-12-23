@@ -66,6 +66,15 @@ jobs:
           export DATABASE_URL="$(cat "$RUNNER_TEMP/restored-url")"
           npm run backup -- restore "$RUNNER_TEMP"/joint-backup/* "$DATABASE_URL"
           node --import tsx apps/api/scripts/vortex-joint-test.mts repeat
+      # The learning, archive and page of the offside engine. The restore must accept forecasts whose match has started since.
+      - name: KAIROS predictions
+        run: |
+          node scripts/temp-db.mjs create fa_kairos_test "$RUNNER_TEMP/kairos-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/kairos-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/kairos-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/kairos-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/kairos-backup/*
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |

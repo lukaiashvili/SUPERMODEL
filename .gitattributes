@@ -3,4 +3,5 @@
 # A run's ID is the hash of its bytes
 packages/analytics/vortex/runs/*.json -text
 packages/analytics/vortex-joint/runs/*.json -text
+packages/analytics/kairos/models/*.json -text
 packages/analytics/vortex-joint/runs/*.f64 binary
