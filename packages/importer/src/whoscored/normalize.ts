@@ -207,6 +207,9 @@ function cardName(e: WsEvent): string | null {
 }
 
 // ---------------------------------------------------------------------------------------------
+/** A starter who went off and came on again: possible only when an abandoned match is finished on another day. */
+export const cameBack = (p: WsPlayer) => !!p.isFirstEleven && p.subbedOutExpandedMinute != null && p.subbedInExpandedMinute != null && p.subbedInExpandedMinute >= p.subbedOutExpandedMinute;
+
 export function normalize(payload: CapturePayload, meta: PageMeta | null): NormalizedMatch {
   const mc = payload.matchCentreData as WsMatchCentre | null;
   if (!mc || !mc.home || !mc.away) throw new Error('Payload has no matchCentreData (match not available from source)');
@@ -262,6 +265,12 @@ export function normalize(payload: CapturePayload, meta: PageMeta | null): Norma
       const start = isStarter ? 0 : (inMin as number);
       const end = outMin ?? endMinute;
       minutes = Math.max(0, end - start);
+      if (cameBack(p)) {
+        // The second spell ends with a later substitution or dismissal, otherwise with the match.
+        const again = inMin as number, offs = events.filter((e) => e.type?.displayName === 'SubstitutionOff' && e.playerId === p.playerId).map((e) => num(e.expandedMinute));
+        const off = [...offs, sentOff.get(p.playerId) ?? null].filter((x): x is number => x !== null && x > again);
+        minutes += Math.max(0, Math.min(endMinute, ...off) - again);
+      }
     } else if (!played) minutes = 0; // on the bench and never came on: genuinely 0 minutes
     let slot: number | null = null;
     if (first?.playerIds && first.formationSlots) {
@@ -269,7 +278,7 @@ export function normalize(payload: CapturePayload, meta: PageMeta | null): Norma
       if (idx >= 0) slot = num(first.formationSlots[idx]);
     }
     const stats = fixRatios(Object.entries(p.stats ?? {}).map(([k, v]) => aggregateStat(k, v)));
-    if (inMin !== null && !isStarter && p.subbedOutPlayerId != null) {
+    if (inMin !== null && (!isStarter || cameBack(p)) && p.subbedOutPlayerId != null) {
       substitutions.push({
         teamSourceId: t.teamId, playerOffSourceId: num(p.subbedOutPlayerId), playerOnSourceId: p.playerId,
         period: p.subbedInPeriod?.value ?? null, minute: null, expandedMinute: inMin, sourceEventOff: null, sourceEventOn: null,
