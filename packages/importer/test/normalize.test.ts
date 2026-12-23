@@ -1,7 +1,7 @@
 // Unit tests for the pure normalization helpers (synthetic inputs, no database, no source data).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateStat, classifyShot, fixRatios, londonToUtc, parseScore, possessionPct, competitionFromMeta } from '../src/whoscored/normalize.ts';
+import { aggregateStat, classifyShot, fixRatios, londonToUtc, parseScore, possessionPct, competitionFromMeta, normalize } from '../src/whoscored/normalize.ts';
 
 test('parseScore', () => {
   assert.deepEqual(parseScore('3 : 0'), [3, 0]);
@@ -83,4 +83,21 @@ test('competitionFromMeta: season name from the match-page breadcrumb when the U
   // A breadcrumb without a season link never produces a season name.
   const d = competitionFromMeta({ url: 'https://www.whoscored.com/matches/1/live', breadcrumb: [{ text: 'Ligue 1 - 2026/2027', href: '/Regions/74/Tournaments/22/france-ligue-1' }] } as never);
   assert.equal(d.seasonName, null);
+});
+
+test('a starter who comes back when an abandoned match is finished later: the return is a substitution and both spells count', () => {
+  const ev = (id: number, name: string, playerId: number, expandedMinute: number) => ({ id, eventId: id, teamId: 1, playerId, minute: expandedMinute, expandedMinute, period: { value: 2, displayName: 'SecondHalf' }, type: { value: 0, displayName: name }, qualifiers: [] });
+  const player = (playerId: number, extra = {}) => ({ playerId, name: `P${playerId}`, stats: {}, ...extra });
+  const run = (extraEvents: object[] = []) => normalize({ matchId: 7, matchCentreData: {
+    home: { teamId: 1, name: 'A', stats: {}, players: [
+      player(1, { isFirstEleven: true, subbedOutExpandedMinute: 24, subbedInPlayerId: 3, subbedInExpandedMinute: 93, subbedOutPlayerId: 2 }),
+      player(2, { isFirstEleven: true, subbedOutExpandedMinute: 93, subbedInPlayerId: 1 }),
+      player(3, { subbedInExpandedMinute: 24, subbedOutPlayerId: 1 }), player(4)] },
+    away: { teamId: 2, name: 'B', stats: {}, players: [] },
+    events: [ev(1, 'SubstitutionOff', 1, 24), ev(2, 'SubstitutionOn', 3, 24), ev(3, 'SubstitutionOff', 2, 93), ev(4, 'SubstitutionOn', 1, 93), ...extraEvents], expandedMaxMinute: 105, periodEndMinutes: {}, score: '0 : 0',
+  } } as never, null);
+  const n = run(), min = (x: typeof n, id: number) => x.lineups.find((l) => l.playerSourceId === id)!.minutesPlayed;
+  assert.deepEqual([1, 2, 3, 4].map((id) => min(n, id)), [24 + 12, 93, 105 - 24, 0]);
+  assert.deepEqual(n.substitutions.map((s) => [s.playerOnSourceId, s.playerOffSourceId, s.expandedMinute]), [[1, 2, 93], [3, 1, 24]]);
+  assert.equal(min(run([ev(5, 'SubstitutionOff', 1, 100)]), 1), 24 + 7, 'taken off again after the return');
 });

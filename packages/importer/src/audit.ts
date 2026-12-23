@@ -2,7 +2,7 @@
 // every stored record, field by field, with the ORIGINAL raw source payload kept in raw_match_data.
 // It never writes. Used by `npm run audit -- <sourceMatchId>` and GET /api/admin/audit/:sourceMatchId.
 import type { Pool, PoolClient } from 'pg';
-import { aggregateStat, RATIO_STATS } from './whoscored/normalize.ts';
+import { aggregateStat, cameBack, RATIO_STATS } from './whoscored/normalize.ts';
 import type { WsEvent, WsMatchCentre, WsPlayer, WsTeam } from './whoscored/types.ts';
 
 type Row = Record<string, unknown>;
@@ -76,7 +76,7 @@ export async function auditMatch(db: Pool | PoolClient, sourceMatchId: number, o
       (SELECT count(*) FROM match_events e WHERE e.player_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM match_lineups l WHERE l.match_id = e.match_id AND l.player_id = e.player_id))::int AS events_player_not_in_lineup,
       (SELECT count(*) FROM shot_events s JOIN match_events e ON e.id = s.event_id WHERE e.is_shot IS NOT TRUE OR s.match_id <> e.match_id)::int AS shots_not_shot_events,
       (SELECT count(*) FROM shot_events s JOIN match_events e ON e.id = s.event_id WHERE s.player_id IS DISTINCT FROM e.player_id OR s.team_id IS DISTINCT FROM e.team_id)::int AS shots_player_team_mismatch,
-      (SELECT count(*) FROM substitutions s WHERE NOT EXISTS (SELECT 1 FROM match_lineups l WHERE l.match_id = s.match_id AND l.player_id = s.player_on_id AND NOT l.is_starter))::int AS subs_on_not_bench_player,
+      (SELECT count(*) FROM substitutions s WHERE NOT EXISTS (SELECT 1 FROM match_lineups l WHERE l.match_id = s.match_id AND l.player_id = s.player_on_id AND (NOT l.is_starter OR l.subbed_in_minute >= l.subbed_out_minute)))::int AS subs_on_not_bench_player,
       (SELECT count(*) FROM substitutions s WHERE NOT EXISTS (SELECT 1 FROM match_lineups l WHERE l.match_id = s.match_id AND l.player_id = s.player_off_id))::int AS subs_off_not_in_lineup,
       (SELECT count(*) FROM match_formations f JOIN matches mm ON mm.id = f.match_id WHERE f.team_id NOT IN (mm.home_team_id, mm.away_team_id))::int AS formations_wrong_team,
       (SELECT count(*) FROM matches mm WHERE mm.last_raw_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM raw_match_data r WHERE r.id = mm.last_raw_id))::int AS matches_raw_missing,
@@ -305,7 +305,7 @@ export async function auditMatch(db: Pool | PoolClient, sourceMatchId: number, o
       FROM substitutions s JOIN teams t ON t.id = s.team_id LEFT JOIN players po ON po.id = s.player_off_id LEFT JOIN players pn ON pn.id = s.player_on_id
       WHERE s.match_id = $1 ORDER BY s.expanded_minute`, [matchId]);
     const srcSubOn = events.filter((e) => e.type?.displayName === 'SubstitutionOn').length;
-    const srcSubbedIn = srcPlayers.filter((p) => !p.isFirstEleven && p.subbedInExpandedMinute != null).length;
+    const srcSubbedIn = srcPlayers.filter((p) => (!p.isFirstEleven && p.subbedInExpandedMinute != null) || cameBack(p)).length;
     if (subRows.length !== srcSubbedIn || subRows.length !== srcSubOn) findings.push({ area: 'substitutions', severity: 'error', message: `stored ${subRows.length}, source SubstitutionOn events ${srcSubOn}, source players subbed in ${srcSubbedIn}` });
     const formRows = await q('formations', `SELECT t.name AS team, f.seq, f.formation_name, f.period, f.start_minute_expanded, f.end_minute_expanded
       FROM match_formations f JOIN teams t ON t.id = f.team_id WHERE f.match_id = $1 ORDER BY t.name, f.seq`, [matchId]);

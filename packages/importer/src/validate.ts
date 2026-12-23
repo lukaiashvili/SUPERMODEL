@@ -175,7 +175,7 @@ export async function validateMatch(client: PoolClient, matchId: number, n: Norm
 
   // Substitutions
   const subs = await q1(client, 'SELECT count(*)::int AS n FROM substitutions WHERE match_id=$1', [matchId]);
-  const subsUsed = n.lineups.filter((l) => !l.isStarter && l.played).length;
+  const subsUsed = n.lineups.filter((l) => l.played && (!l.isStarter || (l.subbedInMinute !== null && l.subbedOutMinute !== null && l.subbedInMinute >= l.subbedOutMinute))).length;
   add(subs.n === subsUsed && subs.n === n.substitutions.length
     ? { check_key: 'substitutions', entity: 'substitutions', status: subsUsed ? 'collected' : 'unavailable', severity: 'info', message: `${subs.n} substitutions` }
     : { check_key: 'substitutions', entity: 'substitutions', status: 'failed', severity: 'warning', message: `${subsUsed} substitutes came on but ${subs.n} substitution rows stored` });
