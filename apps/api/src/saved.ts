@@ -13,10 +13,11 @@ import { getPool, withTransaction } from '@fa/db';
 import { archiveHector, hectorActuals, hectorForecast } from './hector.ts';
 import { archiveKairos, ARCHIVE_DAYS, kairosActuals, kairosForecast } from './kairos.ts';
 import { archiveMaximus, maximusActuals, maximusForecast } from './maximus.ts';
+import { archiveNemesis, nemesisActuals, nemesisForecast } from './nemesis.ts';
 import { createPrediction, runIdentity, savedTeams, type Status } from './vortex.ts';
 import { savedPlayerForecasts } from './vortex-player.ts';
 
-export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins', fouls: 'team_fouls' } as const;
+export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins', fouls: 'team_fouls', cards: 'team_cards' } as const;
 export type Market = keyof typeof MARKETS;
 export type Kind = 'REAL' | 'TEST';
 type Side = 'home' | 'away' | 'total';
@@ -40,6 +41,7 @@ const LEARNING = {
   offsides: { forecast: kairosForecast, archive: archiveKairos, actuals: kairosActuals },
   throwins: { forecast: maximusForecast, archive: archiveMaximus, actuals: maximusActuals },
   fouls: { forecast: hectorForecast, archive: archiveHector, actuals: hectorActuals },
+  cards: { forecast: nemesisForecast, archive: archiveNemesis, actuals: nemesisActuals },
 };
 
 /** The archived forecast the user looked at. If it is not archived yet, it is archived now, in the way its market always does it. */
@@ -130,8 +132,8 @@ export async function savedForecasts(q: { matchId?: number; competitionId?: numb
     WHERE p.source = 'whoscored' AND p.market LIKE 'saved/%' AND ${where} ORDER BY p.id`, params)).rows;
   const teams = await savedTeams(where, params), players = await savedPlayerForecasts(where, params);
   const of = (m: Market) => [...new Set(marks.filter((r) => r.market.startsWith(`saved/${MARKETS[m]}/`)).map((r) => r.id as number))];
-  const [offsides, throwins, fouls] = await Promise.all((['offsides', 'throwins', 'fouls'] as const).map((m) => { const ids = of(m); return ids.length ? LEARNING[m].actuals(ids) : new Map(); }));
-  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins, fouls };
+  const [offsides, throwins, fouls, cards] = await Promise.all((['offsides', 'throwins', 'fouls', 'cards'] as const).map((m) => { const ids = of(m); return ids.length ? LEARNING[m].actuals(ids) : new Map(); }));
+  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins, fouls, cards };
 
   const items: Item[] = [], by = new Map<string, any[]>();
   for (const r of marks) { const [, name, kind] = r.market.split('/'), k = `${r.id}/${name}/${kind}/${r.model_sha256}`; by.set(k, [...(by.get(k) ?? []), r]); }
