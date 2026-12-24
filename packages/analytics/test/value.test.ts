@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { jointTable, loadKairosModels } from '../src/kairos.ts';
 import { bounds, conservative, devigPower, evaluate, loadBand, rank, settle, VALUE_SIDES, type Bet, type Context, type MarketValue, type Price, type ValueSide } from '../src/value.ts';
+import { compare, doubts, isLine, returned, settleOver } from '../src/odds.ts';
 
 const band = loadBand(), BETS: Bet[] = ['over', 'under'];
 // The example fixture and its expected results, worked out by services/ml/fa_ml/kairos_value/parity.py: payouts count by count, no shared code.
@@ -179,4 +180,30 @@ test('KAIROS is untouched and knows nothing of prices', () => {
   assert.equal(crypto.createHash('sha256').update(src('../src/kairos.ts')).digest('hex'), '3d8193fcb7381fae71ad4092ab7d4f4b2a772f5c0c9b59ac240f4fdcb5f57a53');
   for (const f of ['../src/kairos.ts', '../../../apps/api/src/kairos.ts', '../../../apps/api/src/cron.ts']) assert.doesNotMatch(src(f), /odds|bookmaker|kairos-value|value\.ts/i, f);
   assert.doesNotMatch(src('../src/value.ts'), /from '\.\/kairos/, 'and the calculation does not call KAIROS');
+});
+
+// ---------------------------------------------------------------- odds.ts, for the markets of several lines
+test('the arithmetic for throw-ins and fouls agrees with the one for offsides on every line', () => {
+  for (const side of VALUE_SIDES) for (let line = 0.25; line <= 9; line += 0.25) {
+    const old = run(side, line, 2.1, 1.7), c = compare(pmf[side], { line, over: 2.1, under: 1.7 });
+    near(c.margin, old.overround!, 'margin'); near(c.refund, old.over!.refund, `refund ${side} ${line}`);
+    for (const b of BETS) { near(c[b].probability, old[b]!.probability, `${side} ${line} ${b} q`); near(c[b].market, old[b]!.market, 'market'); near(c[b].ev, old[b]!.ev, `${side} ${line} ${b} EV`); }
+  }
+});
+
+test('what a price returned: win, loss, refund and the halves of quarter lines', () => {
+  for (const line of [21.5, 22, 22.25, 22.75]) for (let k = 18; k < 27; k++) for (const b of BETS) near(returned(k, { line, over: 2.5, under: 1.5 }, b), settle(k, line, b, b === 'over' ? 2.5 : 1.5), `${k} ${line} ${b}`);
+  assert.deepEqual([21, 22, 23].map((k) => settleOver(k, 22)), [-1, 0, 1]);
+});
+
+test('lines, and what looks like a typing error', () => {
+  assert.deepEqual([22, 22.5, 41.25, 0, 22.3, 201, NaN].map(isLine), [true, true, true, false, false, false, false]);
+  const c = (over: number, under: number) => [compare(pmf.total, { line: 3.5, over, under })];
+  assert.deepEqual(doubts(c(1.95, 1.85)), []);
+  assert.match(doubts(c(1.95, 18.5)).join(), /margin/); assert.match(doubts(c(8.5, 1.05)).join(), /far from the forecast/);
+  assert.throws(() => compare([0.5, 0.3], { line: 0.5, over: 2, under: 2 }), /not complete/);
+});
+
+test('no model and no scheduled task reads prices', () => {
+  for (const f of ['../src/maximus.ts', '../src/achilles.ts', '../src/hector.ts', '../../../apps/api/src/maximus.ts', '../../../apps/api/src/hector.ts', '../../../apps/api/src/cron.ts']) assert.doesNotMatch(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), /market_odds|odds\.ts|value\.ts/, f);
 });

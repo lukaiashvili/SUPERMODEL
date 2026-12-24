@@ -697,3 +697,12 @@ tr[data-prediction] > td:last-child, tr[data-prediction]:hover > td:last-child {
 .kv-detail { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 28px; padding: 8px 4px; }
 .kv-detail > div:last-child { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 1100px) { .kv-cards, .kv-detail { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------------------------------------------------------------- bookmaker odds of several lines */
+.od-entry input { width: 72px; padding: 5px 8px; text-align: right; background: var(--panel); }
+.od-entry input.od-bad { border-color: var(--bad); }
+.od-entry tbody td { padding: 3px 8px; }
+.od-entry .od-side th { position: static; padding: 12px 8px 4px; text-align: left; font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--text); background: transparent; }
+.od-entry thead th { white-space: normal; padding: 8px; vertical-align: bottom; }
+.od-side .faint { font-weight: 400; margin-left: 6px; }
+th.od-model, td.od-model { border-left: 1px solid var(--line); }

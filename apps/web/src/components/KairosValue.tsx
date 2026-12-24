@@ -87,7 +87,7 @@ export function Verdict({ r, name }: { r: any; name: Record<Side, string> }) {
 }
 
 const KIND: Record<Kind, string> = { TEST: 'Only trying something out. Never used in an evaluation.', REAL: 'A price a bookmaker really offered. Counts in later evaluations.' };
-function SaveDialog({ what, onClose, onSave }: { what: string; onClose: () => void; onSave: (kind: Kind) => void }) {
+export function SaveDialog({ what, onClose, onSave }: { what: string; onClose: () => void; onSave: (kind: Kind) => void }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); }, []);
   return (

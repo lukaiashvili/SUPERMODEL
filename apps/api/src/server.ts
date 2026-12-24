@@ -19,6 +19,7 @@ import { archiveHectorAfterImports, hectorRoutes } from './routes/hector.ts';
 import { standingsRoutes } from './routes/standings.ts';
 import { archiveNemesisAfterImports, nemesisRoutes } from './routes/nemesis.ts';
 import { savedRoutes } from './routes/saved.ts';
+import { oddsRoutes } from './routes/odds.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = Fastify({
@@ -112,6 +113,7 @@ await app.register(maximusRoutes, { prefix: '/api' });
 await app.register(hectorRoutes, { prefix: '/api' });
 await app.register(nemesisRoutes, { prefix: '/api' });
 await app.register(savedRoutes, { prefix: '/api' });
+await app.register(oddsRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(captureRoutes, { prefix: '/api' });
 await app.register(backupDownloadRoutes, { prefix: '/api' });
