@@ -4,6 +4,7 @@ import { api } from './api.ts';
 import Dashboard from './pages/Dashboard.tsx';
 import Matches from './pages/Matches.tsx';
 import MatchCenter from './pages/MatchCenter.tsx';
+import Standings from './pages/Standings.tsx';
 import Teams from './pages/Teams.tsx';
 import TeamDetail from './pages/TeamDetail.tsx';
 import Players from './pages/Players.tsx';
@@ -19,6 +20,7 @@ const I = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 const NAV: [string, string, string, string][] = [
   ['Analysis', '/', 'Dashboard', 'M3 13h7V3H3zm11 8h7V11h-7zM3 21h7v-5H3zm11-13h7V3h-7z'],
   ['Analysis', '/matches', 'Matches', 'M4 5h16M4 12h16M4 19h16'],
+  ['Analysis', '/standings', 'Standings', 'M4 6h2m3 0h11M4 12h2m3 0h11M4 18h2m3 0h11'],
   ['Analysis', '/teams', 'Teams', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'],
   ['Analysis', '/players', 'Players', 'M12 12a4 4 0 100-8 4 4 0 000 8zm-8 9a8 8 0 0116 0'],
   ['Analysis', '/statistics', 'Statistics', 'M4 20V10m6 10V4m6 16v-7m6 7V8'],
@@ -67,6 +69,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/matches" element={<Matches />} />
           <Route path="/matches/:id" element={<MatchCenter />} />
+          <Route path="/standings" element={<Standings />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/teams/:id" element={<TeamDetail />} />
           <Route path="/players" element={<Players />} />

@@ -111,6 +111,12 @@ jobs:
           node --import tsx apps/api/scripts/saved-test.mts
           npm run backup -- backup "$RUNNER_TEMP/saved-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/saved-backup/*
+      - name: Standings
+        run: |
+          node scripts/temp-db.mjs create fa_standings_test "$RUNNER_TEMP/standings-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/standings-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/standings-test.mts
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |
