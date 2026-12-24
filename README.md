@@ -141,6 +141,22 @@ Under. **Results** on the Predictions page lists everything saved, Players inclu
 - `GET /api/saved` reads the results from the imported matches. Of several saves of one model for a match the last one counts. Player forecasts are
   still saved with their line-ups by VORTEX Player and are only read here.
 
+### Bookmaker odds for Throw Ins and Fouls
+
+On a match under Throw Ins or Fouls: any number of lines with Over and Under prices for the home team, the away team and the match, typed once and
+compared at once with every model of the market. Offsides keep their own section (see KAIROS); its table, rows and calculation are unchanged.
+
+- `packages/analytics/src/odds.ts` does the arithmetic for the page and the API: the bookmaker's chance without its margin, the model's chance and EV,
+  with refunds on whole lines. There is no error band and no "value candidate": nothing has been measured that would justify one for these models.
+- `POST /api/admin/odds` (`apps/api/src/odds.ts`) stores REAL or TEST prices in `market_odds` (migration 017) with the ids of the archived forecasts.
+  If those are not archived yet, the usual archive run comes first, so saving does not depend on fa-cron. Possible from 10 days before kickoff until
+  kickoff. The comparison itself is not stored; it is calculated from the archive on every read.
+- Rows never change. A typing error can be marked until kickoff (`market_odds_mistakes`) and then no longer counts.
+- The Record view compares model and bookmaker by squared error on REAL prices, the last one before kickoff for each bookmaker, side and line. The lines
+  of a match share one result, so a match counts once.
+- No model reads prices. Counts are WhoScored's; a bookmaker may settle by another source.
+- Another market of `saved.ts` joins through `ODDS_MARKETS`, with `OddsPanel` and `OddsRecord` on its page. No migration is needed for it.
+
 ### VORTEX Team
 
 Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under Shots, Team. The user chooses the

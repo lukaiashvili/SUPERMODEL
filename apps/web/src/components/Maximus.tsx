@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { Distribution } from './Matchup.tsx';
+import { noBetter, OddsPanel, OddsRecord } from './Odds.tsx';
 import Results, { SavedForMatch, SavePanel } from './Saved.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
 
@@ -87,11 +88,13 @@ function Course({ c, f }: { c: any; f: any }) {
   );
 }
 
-function Forecast({ id, model }: { id: string; model: any }) {
+function Forecast({ id, model, info }: { id: string; model: any; info: any }) {
   const q = useQuery({ queryKey: ['maximus-forecast', id], queryFn: () => api(`/api/maximus/forecast${qs({ matchId: id })}`) });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
-  const d = q.data, f = d.fixture, m = d.models.find((x: any) => x.engine === model.engine);
+  const d = q.data, f = d.fixture, m = d.models.find((x: any) => x.engine === model.engine), league = info.competitions.find((c: any) => c.id === f.competition_id)?.name;
+  // Both models against the same simple average, which only the test of MAXIMUS holds.
+  const simple = info.models.find((x: any) => x.engine === 'maximus')?.test.by_league[league]?.teamAverage, weak = d.models.filter((x: any) => { const own = info.models.find((y: any) => y.engine === x.engine)?.test.by_league[league]; return simple && own && noBetter(own.total.mae, simple); }).map((x: any) => x.name);
   return (
     <>
       {!m ? <Panel title={`${f.home} – ${f.away}`}><Empty>{d.status === 'closed' ? d.reason : <><b>No forecast.</b> {d.reason ?? `${model.name} has not enough data on these clubs. Choose the other model.`}</>}</Empty></Panel> : (
@@ -105,6 +108,7 @@ function Forecast({ id, model }: { id: string; model: any }) {
         </Panel>
       )}
       {m && <SavePanel key={m.snapshot} market="throwins" f={f} model={m.name} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
+      <OddsPanel key={f.id} market="throwins" f={f} models={d.models} limits={weak.length ? `In ${league} the match total of ${weak.join(' and ')} was no better than a simple team average.` : null} opensAt={d.models.every((x: any) => x.archivedAt) ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />
       <SavedForMatch id={f.id} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>
@@ -244,9 +248,9 @@ export default function Maximus() {
             </select></div>
         </div>
       </Panel>
-      {view === 'record' ? <Record league={league} model={model} /> : (
+      {view === 'record' ? <><Record league={league} model={model} /><OddsRecord market="throwins" league={league} /></> : (
         <>
-          {match && <Forecast key={match} id={match} model={model} />}
+          {match && <Forecast key={match} id={match} model={model} info={info.data} />}
           {league && (fixtures.isLoading ? <Loading /> : fixtures.error ? <ErrorBox error={fixtures.error} /> : list.length ? <Fixtures rows={list} league={league} match={match} model={model} /> : <Panel><Empty>No upcoming matches in the calendar.</Empty></Panel>)}
           <About info={info.data} m={model} />
         </>

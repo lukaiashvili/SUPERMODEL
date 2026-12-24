@@ -25,7 +25,7 @@ const SIDES: Side[] = ['home', 'away', 'total'];
 export interface PickInput { line: number; bet: Bet }
 export interface SaveRequest { market: Market; matchId: number; snapshot: string; kind: Kind; picks: Partial<Record<Side, PickInput>> }
 
-class SaveError extends Error { constructor(public statusCode: number, message: string) { super(message); } }
+export class SaveError extends Error { constructor(public statusCode: number, message: string) { super(message); } }
 
 /** Chance of more, or of not more, than an x.5 line. */
 const chance = (pmf: number[], { line, bet }: PickInput) => { const under = Math.min(1, pmf.reduce((s, p, k) => (k < line ? s + p : s), 0)); return bet === 'under' ? under : 1 - under; };
@@ -36,31 +36,36 @@ const archivedRows = async (market: Market, matchId: number, sha: string): Promi
   WHERE source = 'whoscored' AND source_match_id = $1 AND market = $2 AND model_sha256 = $3`, [matchId, MARKETS[market], sha])).rows;
 
 /** Markets whose model learns from every import: a forecast is named by the state it was made from. */
-const LEARNING = {
+export const LEARNING = {
   offsides: { forecast: kairosForecast, archive: archiveKairos, actuals: kairosActuals },
   throwins: { forecast: maximusForecast, archive: archiveMaximus, actuals: maximusActuals },
   fouls: { forecast: hectorForecast, archive: archiveHector, actuals: hectorActuals },
 };
 
-/** The archived forecast the user looked at. If it is not archived yet, it is archived now, in the way its market always does it. */
+/** The archived forecasts of all three sides, by state, of what the user looked at. What is not archived yet is archived now, in the way its market
+ *  always does it. A state that could not be archived is missing in the answer. */
+export async function archivedStates(market: keyof typeof LEARNING, matchId: number, snapshots: string[]): Promise<Map<string, Row[]>> {
+  const engine = LEARNING[market], f = await engine.forecast(matchId);
+  if (f.status !== 'available') throw new SaveError(409, `Not saved: ${f.reason}`);
+  if (!snapshots.every((s) => f.models.some((m: { snapshot: string }) => m.snapshot === s))) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
+  const read = async () => new Map((await Promise.all(snapshots.map(async (s) => [s, await archivedRows(market, matchId, s)] as const))).filter(([, rows]) => rows.length === SIDES.length));
+  const have = await read();
+  if (have.size === snapshots.length) return have;
+  if (+f.fixture.kickoff_at > Date.now() + ARCHIVE_DAYS * 86_400_000) throw new SaveError(409, `Not saved: this forecast still changes with every round. It can be saved from ${ARCHIVE_DAYS} days before kickoff.`);
+  // The whole archive run, not this match alone: the Record must not consist of the matches somebody picked.
+  await engine.archive().catch((e: Error) => console.error('[saved] archive before saving failed:', e.message));
+  return read();
+}
+
+/** The archived forecast the user looked at. */
 async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Row[] }> {
   if (q.market === 'shots') {
     await createPrediction(q.matchId, q.snapshot, 'archive');                 // a run is named by its ID; asked again it returns what is there
     const sha = runIdentity(q.snapshot)!;
     return { sha, rows: await archivedRows(q.market, q.matchId, sha) };
   }
-  const engine = LEARNING[q.market], f = await engine.forecast(q.matchId);
-  if (f.status !== 'available') throw new SaveError(409, `Not saved: ${f.reason}`);
-  if (!f.models.some((m: { snapshot: string }) => m.snapshot === q.snapshot)) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
-  let rows = await archivedRows(q.market, q.matchId, q.snapshot);
-  if (rows.length !== SIDES.length) {
-    if (+f.fixture.kickoff_at > Date.now() + ARCHIVE_DAYS * 86_400_000) throw new SaveError(409, `Not saved: this forecast still changes with every round. It can be saved from ${ARCHIVE_DAYS} days before kickoff.`);
-    // The whole archive run, not this match alone: the Record must not consist of the matches somebody picked.
-    let failed = '';
-    await engine.archive().catch((e: Error) => { failed = e.message; });
-    rows = await archivedRows(q.market, q.matchId, q.snapshot);
-    if (rows.length !== SIDES.length) { if (failed) console.error('[saved] archive before saving failed:', failed); throw new SaveError(409, 'Not saved: the forecast could not be archived. Try again in a minute.'); }
-  }
+  const rows = (await archivedStates(q.market, q.matchId, [q.snapshot])).get(q.snapshot);
+  if (!rows) throw new SaveError(409, 'Not saved: the forecast could not be archived. Try again in a minute.');
   return { sha: q.snapshot, rows };
 }
 

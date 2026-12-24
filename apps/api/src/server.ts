@@ -17,6 +17,7 @@ import { kairosValueRoutes } from './routes/kairos-value.ts';
 import { archiveMaximusAfterImports, maximusRoutes } from './routes/maximus.ts';
 import { archiveHectorAfterImports, hectorRoutes } from './routes/hector.ts';
 import { savedRoutes } from './routes/saved.ts';
+import { oddsRoutes } from './routes/odds.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = Fastify({
@@ -107,6 +108,7 @@ await app.register(kairosValueRoutes, { prefix: '/api' });
 await app.register(maximusRoutes, { prefix: '/api' });
 await app.register(hectorRoutes, { prefix: '/api' });
 await app.register(savedRoutes, { prefix: '/api' });
+await app.register(oddsRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api/admin' });
 await app.register(captureRoutes, { prefix: '/api' });
 await app.register(backupDownloadRoutes, { prefix: '/api' });
