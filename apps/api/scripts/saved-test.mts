@@ -41,12 +41,13 @@ const PLAYERS = (await db.query(`INSERT INTO players (source_id, name) SELECT n,
 async function play(id: number, h: number, a: number, start: number, n: { shots: number[]; offsides: number[]; throwins: number[]; fouls?: number[]; cards?: number[] }, broken = false) {
   const T = [ids.get(clubs[h])!, ids.get(clubs[a])!];
   const m = (await db.query(`INSERT INTO matches (source_id, competition_id, season_id, home_team_id, away_team_id, kickoff_at, status, import_status, last_imported_at, home_score, away_score) VALUES ($1,$2,$3,$4,$5,$6,'finished','imported',clock_timestamp(),0,0) RETURNING id`, [id, comp, season, T[0], T[1], new Date(start)])).rows[0].id;
+  for (const [i, team] of T.entries()) for (let k = 0; k < 10; k++) await db.query('INSERT INTO match_lineups (match_id, team_id, player_id, is_starter, played) VALUES ($1,$2,$3,true,true)', [m, team, PLAYERS[10 * i + k]]);
   const event = async (team: number, type: string, period = 1, outcome = 'Successful') => (await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [m, ev++, team, type, period, outcome])).rows[0].id;
   for (const [i, team] of T.entries()) {
     await event(team, 'End', 1); if (!(broken && i)) await event(team, 'End', 2);
     const fouls = n.fouls?.[i] ?? 1;
     for (let k = 0; k < fouls; k++) await event(team, 'Foul', 1, 'Unsuccessful');
-    for (let k = 0; k < (n.cards?.[i] ?? 0); k++) await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome, card_type, player_id) VALUES ($1,$2,$3,'Card',1,'Successful','Yellow',$4)`, [m, ev++, team, PLAYERS[10 * i + k]]);
+    for (let k = 0; k < (n.cards?.[i] ?? 0); k++) await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome, card_type, player_id, minute, second) VALUES ($1,$2,$3,'Card',1,'Successful','Yellow',$4,20,0)`, [m, ev++, team, PLAYERS[10 * i + k]]);
     for (let k = 0; k < n.shots[i]; k++) await db.query(`INSERT INTO shot_events (event_id, match_id, team_id, outcome, is_own_goal, is_on_target) VALUES ($1,$2,$3,'missed',false,false)`, [await event(team, 'MissedShots'), m, team]);
     for (let k = 0; k < n.offsides[i]; k++) { await event(team, 'OffsidePass'); await event(team, 'OffsideGiven', 1, 'Unsuccessful'); await event(T[1 - i], 'OffsideProvoked'); }
     for (const [key, v] of [['shotsTotal', n.shots[i]], ['foulsCommited', fouls], ['throwInsTotal', n.throwins[i]], ['offsidesCaught', n.offsides[i]]] as const) if (v || key === 'shotsTotal') await db.query('INSERT INTO team_match_stats (match_id, team_id, stat_key, value) VALUES ($1,$2,$3,$4)', [m, team, key, v]);

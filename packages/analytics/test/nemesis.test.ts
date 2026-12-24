@@ -16,8 +16,8 @@ const plain = clubs.flatMap((a) => clubs.filter((b) => a !== b && !isDerby(file.
 
 test('the released model and the code behind archived forecasts are unchanged', () => {
   // As in apps/api/src/nemesis.ts, which archives the file. A change makes new forecasts a new model; update a hash only if that is intended.
-  assert.equal(modelId.slice(0, 12), '4bf5649bdb7c');
-  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(new URL('../src/nemesis.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')).digest('hex'), '727b59b1e8823b40110fe2ef06f3a3ad13d9601a95e9d17ee2341c4f3325465d');
+  assert.equal(modelId.slice(0, 12), 'b36d77fb7620');
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(new URL('../src/nemesis.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')).digest('hex'), '4a332d15744801e6fb2de04ddf9e2c5f68a4880ca9489bb1678a91f193fd8ea7');
 });
 
 test('same numbers as the Python engine: new clubs, derbies, a skipped week, the next season, a league without history', () => {

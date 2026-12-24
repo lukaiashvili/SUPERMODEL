@@ -1,7 +1,8 @@
 """NEMESIS: cards of both teams and the match (the reference for packages/analytics/src/nemesis.ts).
 
 A side's cards = Y + 2 (S + D): Y first yellows, S sendings-off for a second yellow, D straight reds. So a yellow is 1, a straight red 2, a yellow
-and a second yellow 3 together. Cards of coaches are not counted (WhoScored gives them no player).
+and a second yellow 3 together. Only cards of players who are on the pitch count: not those of coaches (WhoScored gives them no player), of
+substitutes who have not come on, or of players already taken off.
 
     log(mean Y of a side) = level + home advantage + receiving(team) + inducing(opponent) + derby + gap * |strength gap|
     S given Y ~ Binomial(Y, q),  D ~ Poisson(d)

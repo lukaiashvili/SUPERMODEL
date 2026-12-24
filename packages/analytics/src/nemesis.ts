@@ -1,7 +1,7 @@
 // NEMESIS: cards of the home side, the away side and both together, from one joint table.
 //
 // Cards = first yellows + 2 x (straight reds + sendings-off for a second yellow): a yellow is 1, a straight red 2, a yellow and a second yellow
-// 3 together. Cards of coaches are not counted (WhoScored gives them no player).
+// 3 together. Only cards of players who are on the pitch count: not those of coaches, of substitutes on the bench or of players already taken off.
 //
 //   first yellows    log mean = level + home advantage + what the team gets + what its opponent induces + derby + gap x |strength gap|
 //   strength gap     difference of the log means of a second state of the same kind, learned from the goals of earlier matches

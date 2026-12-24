@@ -282,18 +282,19 @@ in the source).
 ### Nemesis (cards)
 
 Cards of the home team, the away team and both together in five leagues, on the Predictions page under Cards. Yellow 1, straight red 2, yellow and
-second yellow 3 together.
+second yellow 3 together. Only cards of players who are on the pitch count.
 
-- Every club has a number for the yellow cards it gets and one for those its opponents get against it. A derby adds 26%, and a big difference in
+- Every club has a number for the yellow cards it gets and one for those its opponents get against it. A derby adds 25%, and a big difference in
   strength (learned from goals) takes some away, on both sides. Reds come at the rate of the league. `packages/analytics/src/nemesis.ts` stands alone.
-- Counted straight from the card events of players in verified matches (`CARDS` in `apps/api/src/nemesis.ts`, the one place for that rule). WhoScored
-  gives coaches' cards no player; they are in 15% of the matches and would turn 2.5-3% of the results around a line of 3.5 to 5.5.
+- Counted straight from the card events of players in verified matches (`CARDS` in `apps/api/src/nemesis.ts`, the one place for that rule). Not
+  counted: coaches, substitutes who have not come on, players already taken off (102 of 9,340 player cards, 86 of 2,263 matches). The canonical view
+  `card_stat_evidence` does count those players, so its numbers can be higher. Counted: 78 cards after the final whistle for players on the pitch.
 - Derbies are a list made by hand: `services/ml/fa_ml/nemesis/derbies.json`. After a change run the release below; that makes a new model file, and the
   old one must be deleted.
-- Settings come from 2024/25 and 2025/26 alone. On the 743 matches of 2026/27 the CRPS of the total was 2.0% below the league average and 1.5% below a
-  club's own average. **Against the average of both clubs it was 1.0% lower, and the 90% interval contains 0; for the away team there was no gain.**
+- Settings come from 2024/25 and 2025/26 alone. On the 743 matches of 2026/27 the CRPS of the total was 2.0% below the league average. **It was 1.4% below
+  a club's own average and 0.9% below the average of both clubs, and both 90% intervals reach 0; for the away team there was no gain over the latter.**
   Those matches had been used in earlier research, so this is no independent proof: `services/ml/reports/nemesis.json`. Showing a 1% gain over that
-  average needs about 3,000 matches. In that season the derby term itself did not help.
+  average needs about 2,800 matches. In that season the derby term itself did not help.
 - Tested and left out: the league situation, forecast fouls, a shared match effect, reds that grow with yellows. The referee helps a little (total CRPS
   -0.5%), but WhoScored does not name one days before a match.
 - `python -m fa_ml.nemesis.release` (in `services/ml`) writes the model file, the parity cases and the report; it tunes nothing. The test compares the

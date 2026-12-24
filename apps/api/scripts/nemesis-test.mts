@@ -38,31 +38,43 @@ const fx = (t: number, id: number, h: number, a: number, start: number, more = {
 let eventId = 1;
 const played = new Map<number, any[]>();
 const PLAYERS = (await db.query(`INSERT INTO players (source_id, name) SELECT n, 'Player ' || n FROM generate_series(1, 40) n RETURNING id`)).rows.map((r) => r.id as number);
-interface Cards { yellow: [number, number]; second?: [number, number]; straight?: [number, number]; coach?: [number, number] }
+interface Cards { yellow: [number, number]; second?: [number, number]; straight?: [number, number]; coach?: [number, number]; off?: [number, number] }
 /** Stores a finished match as the importer does, every card with its event. `broken` leaves out one half's end, `odd` adds a card of an unknown kind: neither is proven. */
 async function play(t: number, id: number, h: number, a: number, start: number, c: Cards, o: { broken?: boolean; odd?: boolean; goals?: [number, number] } = {}) {
   const T = [teamId.get(clubs[t][h])!, teamId.get(clubs[t][a])!], goals = o.goals ?? [1, 1], second = c.second ?? [0, 0], straight = c.straight ?? [0, 0];
   const m = (await db.query(`INSERT INTO matches (source_id, competition_id, season_id, home_team_id, away_team_id, kickoff_at, status, import_status, last_imported_at, home_score, away_score) VALUES ($1,$2,$3,$4,$5,$6,'finished','imported',clock_timestamp(),$7,$8) RETURNING id`,
     [id, compId[t], seasonId[t], T[0], T[1], new Date(start), ...goals])).rows[0].id;
-  const ev = (team: number, type: string, period: number, outcome = 'Successful', card: string | null = null, player: number | null = null) => db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome, card_type, player_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [m, eventId++, team, type, period, outcome, card, player]);
+  const ev = (team: number, type: string, period: number, outcome = 'Successful', card: string | null = null, player: number | null = null, minute = period === 1 ? 20 : 70, second = 0) => db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome, card_type, player_id, minute, second) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [m, eventId++, team, type, period, outcome, card, player, minute, second]);
+  for (const [i, team] of T.entries()) for (let k = 0; k < 20; k++) await db.query('INSERT INTO match_lineups (match_id, team_id, player_id, is_starter, played) VALUES ($1,$2,$3,$4,$5)', [m, team, PLAYERS[20 * i + k], k < 11 || k > 15, k !== 12]);
   for (const [i, team] of T.entries()) {
-    await ev(team, 'End', 1); if (!(o.broken && i)) await ev(team, 'End', 2);
+    await ev(team, 'End', 1, 'Successful', null, null, 45, 30); if (!(o.broken && i)) await ev(team, 'End', 2, 'Successful', null, null, 94, 10);
     await ev(team, 'Foul', 1, 'Unsuccessful');
     for (const key of ['shotsTotal', 'foulsCommited']) await db.query(`INSERT INTO team_match_stats (match_id, team_id, stat_key, value) VALUES ($1,$2,$3,$4)`, [m, team, key, key === 'foulsCommited' ? 1 : 0]);
     for (let k = 0; k < c.yellow[i]; k++) await ev(team, 'Card', 1, 'Successful', 'Yellow', PLAYERS[20 * i + k]);
     for (let k = 0; k < second[i]; k++) await ev(team, 'Card', 2, 'Successful', 'SecondYellow', PLAYERS[20 * i + k]);
     for (let k = 0; k < straight[i]; k++) await ev(team, 'Card', 2, 'Successful', 'Red', PLAYERS[20 * i + 19 - k]);
     for (let k = 0; k < (c.coach?.[i] ?? 0); k++) await ev(team, 'Card', 2, 'Successful', 'Yellow');
+    // `off`: four cards that do not count, of an unused substitute (12), of one before coming on (13), of one after going off (14), of a starter
+    // taken off a second earlier (10).
+    if (c.off?.[i]) {
+      await ev(team, 'Card', 2, 'Successful', 'Red', PLAYERS[20 * i + 12]);
+      await ev(team, 'Card', 1, 'Successful', 'Yellow', PLAYERS[20 * i + 13]); await ev(team, 'SubstitutionOn', 2, 'Successful', null, PLAYERS[20 * i + 13], 60, 0);
+      await ev(team, 'SubstitutionOn', 2, 'Successful', null, PLAYERS[20 * i + 14], 46, 0); await ev(team, 'SubstitutionOff', 2, 'Successful', null, PLAYERS[20 * i + 14], 69, 59); await ev(team, 'Card', 2, 'Successful', 'Yellow', PLAYERS[20 * i + 14]);
+      await ev(team, 'SubstitutionOff', 2, 'Successful', null, PLAYERS[20 * i + 10], 80, 5); await ev(team, 'Card', 2, 'Successful', 'Yellow', PLAYERS[20 * i + 10], 80, 6);
+      // On the pitch: a substitute who has come on, and a player after the final whistle. Both count.
+      await ev(team, 'SubstitutionOn', 2, 'Successful', null, PLAYERS[20 * i + 15], 60, 0); await ev(team, 'Card', 2, 'Successful', 'Yellow', PLAYERS[20 * i + 15], 60, 0);
+      await ev(team, 'Card', 2, 'Successful', 'Yellow', PLAYERS[20 * i + 9], 94, 12);
+    }
     if (o.odd && i) await ev(team, 'Card', 2, 'Successful', 'Void', PLAYERS[39]);
   }
-  if (!o.odd && !o.broken) played.set(t, [...(played.get(t) ?? []), { id, season: SEASON, kickoff: new Date(start).toISOString(), home: clubs[t][h], away: clubs[t][a], yellow: c.yellow, second, straight, goals }]);
+  if (!o.odd && !o.broken) played.set(t, [...(played.get(t) ?? []), { id, season: SEASON, kickoff: new Date(start).toISOString(), home: clubs[t][h], away: clubs[t][a], yellow: c.yellow.map((n, i) => n + 2 * (c.off?.[i] ?? 0)) as [number, number], second, straight, goals }]);
 }
 const now = Date.now(), soon = now + 25_000;
 for (const t of Object.keys(clubs).map(Number)) {
   const b = t * 1000;
   for (let w = 0; w < 4; w++) for (let i = 0; i < 4; i++) {           // four earlier rounds
     const start = now - (35 - 7 * w) * DAY, h = i, a = 4 + ((i + w) % 4), id = b + 10 * w + i;
-    fx(t, id, h, a, start, { elapsed: 'FT', homeScore: 0, awayScore: 0 }); await play(t, id, h, a, start, { yellow: [1 + ((3 * i + w) % 4), 1 + ((i * 5 + w) % 5)], second: [Number(i === 1 && w === 2), 0], straight: [0, Number(i === 2 && w === 1)], coach: [w % 2, 0] }, { goals: [(i + w) % 4, w % 3] });
+    fx(t, id, h, a, start, { elapsed: 'FT', homeScore: 0, awayScore: 0 }); await play(t, id, h, a, start, { yellow: [1 + ((3 * i + w) % 4), 1 + ((i * 5 + w) % 5)], second: [Number(i === 1 && w === 2), 0], straight: [0, Number(i === 2 && w === 1)], coach: [w % 2, 0], off: [0, Number(i === 3 && w === 2)] }, { goals: [(i + w) % 4, w % 3] });
   }
   fx(t, b + 101, 0, 1, now + 2 * DAY); fx(t, b + 102, 2, 3, now + 5 * DAY); fx(t, b + 103, 0, 2, now + 30 * DAY); fx(t, b + 104, 4, 8, now + 2 * DAY);
   await publish(t);
@@ -120,10 +132,10 @@ const pre = await rows('source_match_id = 2105');
 await archiveNemesis();
 check('after kickoff nothing is added', pre.length > 0 && pre.length % 3 === 0 && (await rows('source_match_id = 2105')).length === pre.length, pre.length);
 await refused('the database refuses a late forecast', /has started/, `INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, market, side, model_status, expected, forecast) SELECT source_match_id, home_team_source_id, away_team_source_id, model_sha256, 'team_cards_late', side, model_status, expected, forecast FROM matchup_predictions WHERE id = ${pre[0].id}`);
-// yellow 3 with one second yellow and a coach's card: 5; yellow 1 and a straight red: 3
-await play(2, 2105, 5, 6, soon, { yellow: [3, 1], second: [1, 0], straight: [0, 1], coach: [1, 0] });
+// home: yellow 3 with one second yellow, and a coach's card: 5. away: a substitute who came on, one after the final whistle, yellow 1 and a straight red: 5, and four cards off the pitch: 0
+await play(2, 2105, 5, 6, soon, { yellow: [3, 1], second: [1, 0], straight: [0, 1], coach: [1, 0], off: [0, 1] });
 const closed = (await get('/nemesis/forecast?matchId=2105')).body, record = (await get('/nemesis/record')).body, last = pre.filter((r) => r.side === 'home').at(-1)!;
-check('a played match shows the archived forecast and the result, and no new forecast', closed.status === 'closed' && closed.models.length === 0 && closed.archived.length === pre.length / 3 && closed.archived.every((x: any) => x.name === 'Nemesis') && isDeepStrictEqual(closed.actual, { home: 5, away: 3, total: 8 }), closed.status);
+check('a played match shows the archived forecast and the result, and no new forecast', closed.status === 'closed' && closed.models.length === 0 && closed.archived.length === pre.length / 3 && closed.archived.every((x: any) => x.name === 'Nemesis') && isDeepStrictEqual(closed.actual, { home: 5, away: 5, total: 10 }), closed.status);
 check('its own result did not touch its forecast', isDeepStrictEqual(await rows('source_match_id = 2105'), pre));
 check('the record scores the last snapshot before kickoff', record.scored === 1 && near(record.scores.home.mae, Math.abs(last.e - 5)) && record.matches.find((m: any) => m.id === 2105).expected.home === last.e, record.scores);
 for (const sql of ['UPDATE matchup_predictions SET expected = 0', 'DELETE FROM matchup_predictions']) await refused(`refused: ${sql}`, /append-only/, sql);
@@ -135,12 +147,12 @@ check('page: expected value and every line of home, away and total', livePage.te
   const part = livePage.html.split(`data-side="${s}"`)[1]?.split('</table>')[0] ?? '', x = pick(live).sides[s];
   return part.includes(`${x.expected.toFixed(2)} cards`) && x.over.every((o: any) => part.includes(`<td>${o.line}</td>`) && part.includes(`${(o.over * 100).toFixed(1)}%`));
 }), livePage.text.slice(0, 800));
-check('page: the version and the limits of the evidence', livePage.text.includes('nemesis-1.0') && livePage.text.includes('not an independent proof') && livePage.text.includes('small and not proven') && livePage.text.includes('Cards of coaches are not counted') && livePage.text.includes('Difference in strength') && livePage.html.includes('data-save="cards"'));
+check('page: the version and the limits of the evidence', livePage.text.includes('nemesis-1.0') && livePage.text.includes('not an independent proof') && livePage.text.includes('small and not proven') && livePage.text.includes('Only cards of players on the pitch count') && livePage.text.includes('Difference in strength') && livePage.html.includes('data-save="cards"'));
 const poorPage = await show('?tab=nemesis&league=2&match=2104'), closedPage = await show('?tab=nemesis&league=2&match=2105'), wrongPage = await show('?tab=nemesis&league=2&match=999999'), recordPage = await show('?tab=nemesis&view=record&league=2');
 check('page: without data the reason and no number', poorPage.text.includes('Not enough data on Club 20099') && !poorPage.html.includes('data-side='));
 check('page: a played match shows archive and result, no new forecast', closedPage.text.includes('Forecasts are made only before kickoff') && closedPage.text.includes('Actual result') && !closedPage.html.includes('data-side='));
 check('page: an error is shown as an error', wrongPage.text.includes('not in the season calendar') && !wrongPage.html.includes('data-side='), wrongPage.text.slice(-400));
-check('page: the live record', recordPage.text.includes('Live record of Nemesis: 1 of') && recordPage.text.includes('5 / 3 / 8'), recordPage.text.slice(0, 600));
+check('page: the live record', recordPage.text.includes('Live record of Nemesis: 1 of') && recordPage.text.includes('5 / 5 / 10'), recordPage.text.slice(0, 600));
 
 // ---- a derby: two clubs of the list meet
 const [, da, dg] = file.derbies.find(([c, a, b]) => c === 2 && [a, b].every((x) => file.leagues['2'].yellow.lastSeason[file.leagues['2'].yellow.clubs.indexOf(x)] === '2025/2026') && ![a, b].some((x) => clubs[2].includes(x)))!;

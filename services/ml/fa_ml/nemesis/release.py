@@ -27,7 +27,7 @@ SIDES = ("home", "away", "total")
 NEED = 1.645 + .842                        # one-sided 5%, power 80%
 AVERAGES = {"League average": "league", "Team average": "team", "Two-team average": "two"}
 STATE = ("sd_att", "sd_def", "carry_att", "carry_def", "drift", "level", "sd_level", "carry_level", "home", "sd_home", "new_att", "new_def", "size")
-ABOUT = "How many yellow cards every club gets and how many its opponents get against it, adjusted for the opponents it met. More in a derby, fewer when one club is much stronger. Red cards are added at the rate of the league. Part of last season is carried over and every finished match updates it."
+ABOUT = "Cards of players on the pitch. How many yellow cards every club gets and how many its opponents get against it, adjusted for the opponents it met. More in a derby, fewer when one club is much stronger. Red cards are added at the rate of the league. Part of last season is carried over and every finished match updates it."
 
 
 def settings(final: dict) -> dict:
@@ -92,6 +92,7 @@ def main(research: Path, out: Path, report: Path) -> None:
         return r
     rep = tidy({"note": "Retrospective: every setting comes from 2024/25 and 2025/26 alone, but earlier research had already looked at the 2026/27 matches scored here. Not an independent proof.",
                 "data_sha256": hashlib.sha256(raw).hexdigest(), "test_matches": int(F.sum()), "settings": {"nemesis": p, "goals": GOALS, "pool": all_, "averages": bases}, "tested_and_left_out": tested,
+                "target": "Cards of players on the pitch. What enters the model was decided on an earlier count that also had the 102 cards of players on the bench or already taken off (86 of 2,263 matches); the settings were fitted again on this count, that choice was not repeated.",
                 "models": {k: {u: summary(s[x]) for u, x in use.items()} for k, s in S.items()},
                 "crps_against": {b: {u: versus(b, x) for u, x in use.items()} for b in AVERAGES}, "reliability": reliability(tables["Nemesis"], ch, ca)})
     report.parent.mkdir(exist_ok=True, parents=True); report.write_bytes((json.dumps(rep, ensure_ascii=False, indent=1) + "\n").encode())

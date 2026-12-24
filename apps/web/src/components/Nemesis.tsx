@@ -93,7 +93,7 @@ function Forecast({ id }: { id: string }) {
           <p className="muted" style={{ marginTop: 0 }}><span className="mono">{m.version}</span> · Learned from {m.learnedMatches} matches of this league this season, up to {fmtDate(m.learnedThrough, false)}. {m.archivedAt ? `Archived ${fmtDate(m.archivedAt)}.` : `Preview: archived automatically from ${d.archiveDays} days before kickoff.`}</p>
           {d.notImported > 0 && <div className="notice warn" style={{ marginBottom: 12 }}>{d.notImported} earlier {d.notImported === 1 ? 'match' : 'matches'} of these clubs {d.notImported === 1 ? 'is' : 'are'} not imported or not verified, so the forecast does not know {d.notImported === 1 ? 'it' : 'them'}.</div>}
           <Outputs sides={m.sides} f={f} />
-          <p className="faint mu-note">Yellow card 1, straight red card 2, yellow and second yellow 3 together. Cards of coaches are not counted.</p>
+          <p className="faint mu-note">Yellow card 1, straight red card 2, yellow and second yellow 3 together. Only cards of players on the pitch count: not of coaches, of substitutes on the bench or of players already taken off.</p>
           <h3 style={{ marginTop: 18 }}>Behind the forecast</h3>
           <Clubs clubs={m.clubs} match={m.match} f={f} />
         </Panel>
@@ -133,12 +133,12 @@ function About({ info }: { info: any }) {
       </table></div>
       <div className="panel-b">
         <p className="mu-note">{m.about}</p>
-        <div className="notice warn">Cards are hard to forecast: even a good forecast is only slightly better than an average. For the match total {m.name} is better than the league average and a club's own average. Against the average of both clubs its lead is small and not proven: it could be chance, and for the away team there is none. Looked back on {t.matches} matches of {t.season}. The settings come from earlier seasons only, but these matches had already been used in research, so this is not an independent proof. The Record tab will show how the archived forecasts do on matches that had not been played.</div>
+        <div className="notice warn">Cards are hard to forecast: even a good forecast is only slightly better than an average. For the match total {m.name} is better than the league average. Against a club's own average and the average of both clubs its lead is small and not proven: it could be chance, and for the away team there is none against the average of both clubs. Looked back on {t.matches} matches of {t.season}. The settings come from earlier seasons only, but these matches had already been used in research, so this is not an independent proof. The Record tab will show how the archived forecasts do on matches that had not been played.</div>
         <div className="table-wrap" style={{ marginTop: 12 }}><table className="dense">
           <thead><tr><th>League</th><th className="n">Matches learned this season</th><th className="n">Not proven, left out</th><th className="n">Matches of earlier seasons</th><th className="n">CRPS of the total</th><th className="n">Average of both clubs</th></tr></thead>
           <tbody>{info.competitions.map((c: any) => { const x = t.by_league[c.name]; return <tr key={c.id}><td>{c.name}</td><td className="n">{c.proven}</td><td className="n">{c.notProven}</td><td className="n">{m.history.matches[c.name] || 'none'}</td><td className="n">{x?.total.crps.toFixed(2) ?? '—'}</td><td className="n">{x?.twoTeamAverage.crps.toFixed(2) ?? '—'}</td></tr>; })}</tbody>
         </table></div>
-        <p className="faint mu-note">Cards are those WhoScored lists for players, also on the bench; it gives coaches' cards no player, so they are left out, and a bookmaker may settle differently. The referee is not considered: it helps a little to know who that is, but WhoScored did not name one days before the match. The league situation (title, Europe, relegation) was tested and did not improve the forecast. Line-ups, suspensions and injuries are not considered.</p>
+        <p className="faint mu-note">A card after the final whistle counts when the player was on the pitch until then; a bookmaker may settle that differently. The referee is not considered: it helps a little to know who that is, but WhoScored did not name one days before the match. The league situation (title, Europe, relegation) was tested and did not improve the forecast. Line-ups, suspensions and injuries are not considered.</p>
       </div>
     </Panel>
   );

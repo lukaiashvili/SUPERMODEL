@@ -30,14 +30,22 @@ try { model = X.loadNemesis(); } catch (e) { console.error('[nemesis] the model 
 const source = (file: string) => fs.readFileSync(fileURLToPath(import.meta.resolve(`@fa/analytics/src/${file}.ts`)), 'utf8').replace(/\r\n/g, '\n');
 const CODE = source('nemesis');       // everything a repeat needs, together with the state
 
-/** The cards that count, by side. The one place that decides it: only cards of players (on the pitch or on the bench), because WhoScored gives a
- *  coach's card no player. To count coaches too, change this, build the research table with the same rule and fit the model again (services/ml/fa_ml/nemesis): its settings belong to
- *  this rule. A card of an unknown kind, or a second yellow without a first or beside a straight red, proves nothing, so that match is left out. */
-const CARDS = `player AS (SELECT e.match_id, e.team_id, e.player_id, bool_or(e.card_type = 'Yellow') AS yellow, bool_or(e.card_type = 'SecondYellow') AS second, bool_or(e.card_type = 'Red') AS straight,
-      bool_or(e.card_type IS NULL OR e.card_type NOT IN ('Yellow', 'SecondYellow', 'Red')) AS odd
-    FROM game g JOIN match_events e ON e.match_id = g.match_id WHERE e.type_name = 'Card' AND e.player_id IS NOT NULL GROUP BY 1, 2, 3),
-  side AS (SELECT match_id, team_id, (count(*) FILTER (WHERE yellow))::int AS yellow, (count(*) FILTER (WHERE second))::int AS second, (count(*) FILTER (WHERE straight))::int AS straight,
-      bool_or(odd OR (second AND (straight OR NOT yellow))) AS odd FROM player GROUP BY 1, 2)`;
+/** The cards that count, by side: those of players who were on the pitch when the card was shown. The one place that decides it.
+ *  Not counted: coaches (WhoScored gives their cards no player), substitutes who never came on or not yet, and players already taken off. Counted: a
+ *  card after the final whistle for a player who was on the pitch until then (WhoScored stamps it a few seconds after the end of the half).
+ *  The settings of the model belong to this rule: after a change, build the research table with the same rule and fit again.
+ *  A card of an unknown kind, of a player without a line-up, or a second yellow without a first or beside a straight red proves nothing, so that match
+ *  is left out. That is judged on all cards of a player, on the pitch or not. */
+const CARDS = `card AS (SELECT e.match_id, e.team_id, e.player_id, e.card_type, l.is_starter, (e.period, e.minute, coalesce(e.second, 0)) AS shown
+    FROM game g JOIN match_events e ON e.match_id = g.match_id LEFT JOIN match_lineups l ON l.match_id = e.match_id AND l.player_id = e.player_id
+    WHERE e.type_name = 'Card' AND e.player_id IS NOT NULL),
+  counted AS (SELECT c.*, (c.is_starter OR EXISTS (SELECT 1 FROM match_events s WHERE s.match_id = c.match_id AND s.type_name = 'SubstitutionOn' AND s.player_id = c.player_id AND (s.period, s.minute, coalesce(s.second, 0)) <= c.shown))
+      AND NOT EXISTS (SELECT 1 FROM match_events s WHERE s.match_id = c.match_id AND s.type_name = 'SubstitutionOff' AND s.player_id = c.player_id AND (s.period, s.minute, coalesce(s.second, 0)) < c.shown) AS on_pitch FROM card c),
+  player AS (SELECT match_id, team_id, player_id, bool_or(on_pitch AND card_type = 'Yellow') AS yellow, bool_or(on_pitch AND card_type = 'SecondYellow') AS second, bool_or(on_pitch AND card_type = 'Red') AS straight,
+      bool_or(card_type IS NULL OR card_type NOT IN ('Yellow', 'SecondYellow', 'Red') OR is_starter IS NULL OR shown IS NULL)
+        OR (bool_or(card_type = 'SecondYellow') AND (bool_or(card_type = 'Red') OR NOT bool_or(card_type = 'Yellow'))) AS odd
+    FROM counted GROUP BY 1, 2, 3),
+  side AS (SELECT match_id, team_id, (count(*) FILTER (WHERE yellow))::int AS yellow, (count(*) FILTER (WHERE second))::int AS second, (count(*) FILTER (WHERE straight))::int AS straight, bool_or(odd) AS odd FROM player GROUP BY 1, 2)`;
 
 // ---------------------------------------------------------------- results and states
 type Output = Pick<X.NemesisForecast, 'sides' | 'joint' | 'match'>;
