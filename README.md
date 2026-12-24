@@ -141,6 +141,22 @@ Under. **Results** on the Predictions page lists everything saved, Players inclu
 - `GET /api/saved` reads the results from the imported matches. Of several saves of one model for a match the last one counts. Player forecasts are
   still saved with their line-ups by VORTEX Player and are only read here.
 
+### Bookmaker odds for Throw Ins and Fouls
+
+On a match under Throw Ins or Fouls: any number of lines with Over and Under prices for the home team, the away team and the match, typed once and
+compared at once with every model of the market. Offsides keep their own section (see KAIROS); its table, rows and calculation are unchanged.
+
+- `packages/analytics/src/odds.ts` does the arithmetic for the page and the API: the bookmaker's chance without its margin, the model's chance and EV,
+  with refunds on whole lines. There is no error band and no "value candidate": nothing has been measured that would justify one for these models.
+- `POST /api/admin/odds` (`apps/api/src/odds.ts`) stores REAL or TEST prices in `market_odds` (migration 017) with the ids of the archived forecasts.
+  If those are not archived yet, the usual archive run comes first, so saving does not depend on fa-cron. Possible from 10 days before kickoff until
+  kickoff. The comparison itself is not stored; it is calculated from the archive on every read.
+- Rows never change. A typing error can be marked until kickoff (`market_odds_mistakes`) and then no longer counts.
+- The Record view compares model and bookmaker by squared error on REAL prices, the last one before kickoff for each bookmaker, side and line. The lines
+  of a match share one result, so a match counts once.
+- No model reads prices. Counts are WhoScored's; a bookmaker may settle by another source.
+- Another market of `saved.ts` joins through `ODDS_MARKETS`, with `OddsPanel` and `OddsRecord` on its page. No migration is needed for it.
+
 ### VORTEX Team
 
 Forecasts of `team_shots_total` (WhoScored `shotsTotal`) for five leagues, on the Predictions page under Shots, Team. The user chooses the
@@ -278,6 +294,28 @@ in the source).
 - `python -m fa_ml.hector.release` (in `services/ml`) writes the model file and the report; it tunes nothing. The test compares the site with the
   Python code to 1e-9.
 - Archive market `team_fouls`, after an import and in the cron task `hector-archive`; Save and Record work as for MAXIMUS. No migration.
+
+### Nemesis (cards)
+
+Cards of the home team, the away team and both together in five leagues, on the Predictions page under Cards. Yellow 1, straight red 2, yellow and
+second yellow 3 together. Only cards of players who are on the pitch count.
+
+- Every club has a number for the yellow cards it gets and one for those its opponents get against it. A derby adds 25%, and a big difference in
+  strength (learned from goals) takes some away, on both sides. Reds come at the rate of the league. `packages/analytics/src/nemesis.ts` stands alone.
+- Counted straight from the card events of players in verified matches (`CARDS` in `apps/api/src/nemesis.ts`, the one place for that rule). Not
+  counted: coaches, substitutes who have not come on, players already taken off (102 of 9,340 player cards, 86 of 2,263 matches). The canonical view
+  `card_stat_evidence` does count those players, so its numbers can be higher. Counted: 78 cards after the final whistle for players on the pitch.
+- Derbies are a list made by hand: `services/ml/fa_ml/nemesis/derbies.json`. After a change run the release below; that makes a new model file, and the
+  old one must be deleted.
+- Settings come from 2024/25 and 2025/26 alone. On the 743 matches of 2026/27 the CRPS of the total was 2.0% below the league average. **It was 1.4% below
+  a club's own average and 0.9% below the average of both clubs, and both 90% intervals reach 0; for the away team there was no gain over the latter.**
+  Those matches had been used in earlier research, so this is no independent proof: `services/ml/reports/nemesis.json`. Showing a 1% gain over that
+  average needs about 2,800 matches. In that season the derby term itself did not help.
+- Tested and left out: the league situation, forecast fouls, a shared match effect, reds that grow with yellows. The referee helps a little (total CRPS
+  -0.5%), but WhoScored does not name one days before a match.
+- `python -m fa_ml.nemesis.release` (in `services/ml`) writes the model file, the parity cases and the report; it tunes nothing. The test compares the
+  site with the Python code to 1e-9.
+- Archive market `team_cards`, after an import and in the cron task `nemesis-archive`; Save and Record work as for MAXIMUS. No migration.
 
 ## Status
 

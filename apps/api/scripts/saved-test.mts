@@ -12,7 +12,7 @@ if (!/test/.test(dbName)) throw new Error(`refusing to run against database "${d
 const PORT = Number(process.env.SAVED_TEST_PORT ?? 4069), TOKEN = 'saved-test-only-token';
 Object.assign(process.env, { PORT: String(PORT), ADMIN_TOKEN: TOKEN, LOG_LEVEL: 'silent' });
 await import('../src/server.ts');
-const { archiveKairos } = await import('../src/kairos.ts'), { archiveMaximus } = await import('../src/maximus.ts'), { archiveTeams } = await import('../src/vortex.ts'), { archiveHector } = await import('../src/hector.ts');
+const { archiveKairos } = await import('../src/kairos.ts'), { archiveMaximus } = await import('../src/maximus.ts'), { archiveTeams } = await import('../src/vortex.ts'), { archiveHector } = await import('../src/hector.ts'), { archiveNemesis } = await import('../src/nemesis.ts');
 
 const db = getPool(), { runs } = loadVortexRuns(), run = (m: string) => runs.find((r) => r.run.model === m)!, B2 = run('B2'), C1 = run('C1'), C4 = run('C4'), C5 = run('C5');
 let failures = 0;
@@ -36,26 +36,29 @@ const calendar: any[] = [];
 const fx = (id: number, h: number, a: number, start: number, more = {}) => calendar.push({ id, stageId: 99_002, status: 1, startTimeUtc: new Date(start).toISOString(), elapsed: '', homeTeamId: clubs[h], awayTeamId: clubs[a], ...more });
 const publish = () => ingestCalendar({ stageId: 99_002, month: '202612', captureMethod: 'test', payload: { tournaments: [{ tournamentId: 2, regionId: 252, stageId: 99_002, seasonId: 2, seasonName: SEASON, matches: calendar }] } as never });
 let ev = 1;
-/** A finished match as the importer stores it, with its counts of shots, offsides, throw-ins and fouls (1 each unless given) [home, away]. broken: half an event stream, so nothing is proven. */
-async function play(id: number, h: number, a: number, start: number, n: { shots: number[]; offsides: number[]; throwins: number[]; fouls?: number[] }, broken = false) {
+const PLAYERS = (await db.query(`INSERT INTO players (source_id, name) SELECT n, 'Player ' || n FROM generate_series(1, 20) n RETURNING id`)).rows.map((r) => r.id as number);
+/** A finished match as the importer stores it, with its counts of shots, offsides, throw-ins, fouls (1 each unless given) and yellow cards [home, away]. broken: half an event stream, so nothing is proven. */
+async function play(id: number, h: number, a: number, start: number, n: { shots: number[]; offsides: number[]; throwins: number[]; fouls?: number[]; cards?: number[] }, broken = false) {
   const T = [ids.get(clubs[h])!, ids.get(clubs[a])!];
   const m = (await db.query(`INSERT INTO matches (source_id, competition_id, season_id, home_team_id, away_team_id, kickoff_at, status, import_status, last_imported_at, home_score, away_score) VALUES ($1,$2,$3,$4,$5,$6,'finished','imported',clock_timestamp(),0,0) RETURNING id`, [id, comp, season, T[0], T[1], new Date(start)])).rows[0].id;
+  for (const [i, team] of T.entries()) for (let k = 0; k < 10; k++) await db.query('INSERT INTO match_lineups (match_id, team_id, player_id, is_starter, played) VALUES ($1,$2,$3,true,true)', [m, team, PLAYERS[10 * i + k]]);
   const event = async (team: number, type: string, period = 1, outcome = 'Successful') => (await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [m, ev++, team, type, period, outcome])).rows[0].id;
   for (const [i, team] of T.entries()) {
     await event(team, 'End', 1); if (!(broken && i)) await event(team, 'End', 2);
     const fouls = n.fouls?.[i] ?? 1;
     for (let k = 0; k < fouls; k++) await event(team, 'Foul', 1, 'Unsuccessful');
+    for (let k = 0; k < (n.cards?.[i] ?? 0); k++) await db.query(`INSERT INTO match_events (match_id, source_event_id, team_id, type_name, period, outcome, card_type, player_id, minute, second) VALUES ($1,$2,$3,'Card',1,'Successful','Yellow',$4,20,0)`, [m, ev++, team, PLAYERS[10 * i + k]]);
     for (let k = 0; k < n.shots[i]; k++) await db.query(`INSERT INTO shot_events (event_id, match_id, team_id, outcome, is_own_goal, is_on_target) VALUES ($1,$2,$3,'missed',false,false)`, [await event(team, 'MissedShots'), m, team]);
     for (let k = 0; k < n.offsides[i]; k++) { await event(team, 'OffsidePass'); await event(team, 'OffsideGiven', 1, 'Unsuccessful'); await event(T[1 - i], 'OffsideProvoked'); }
     for (const [key, v] of [['shotsTotal', n.shots[i]], ['foulsCommited', fouls], ['throwInsTotal', n.throwins[i]], ['offsidesCaught', n.offsides[i]]] as const) if (v || key === 'shotsTotal') await db.query('INSERT INTO team_match_stats (match_id, team_id, stat_key, value) VALUES ($1,$2,$3,$4)', [m, team, key, v]);
   }
 }
 const now = Date.now(), soon = now + 22_000;
-for (let w = 0; w < 3; w++) for (let i = 0; i < 6; i++) { const id = 100 + 10 * w + i, start = now - (28 - 7 * w) * DAY; fx(id, i, 6 + ((i + w) % 6), start, { elapsed: 'FT', homeScore: 0, awayScore: 0 }); await play(id, i, 6 + ((i + w) % 6), start, { shots: [0, 0], offsides: [(i + w) % 3, i % 3], throwins: [16 + i, 14 + w], fouls: [9 + i, 8 + w] }); }
+for (let w = 0; w < 3; w++) for (let i = 0; i < 6; i++) { const id = 100 + 10 * w + i, start = now - (28 - 7 * w) * DAY; fx(id, i, 6 + ((i + w) % 6), start, { elapsed: 'FT', homeScore: 0, awayScore: 0 }); await play(id, i, 6 + ((i + w) % 6), start, { shots: [0, 0], offsides: [(i + w) % 3, i % 3], throwins: [16 + i, 14 + w], fouls: [9 + i, 8 + w], cards: [i % 4, 1 + w] }); }
 fx(201, 0, 1, soon); fx(202, 2, 3, soon); fx(203, 4, 5, now + 3 * DAY); fx(204, 6, 7, now + 30 * DAY); fx(205, 8, 9, now - DAY); fx(206, 0, 2, now + 5 * DAY, { elapsed: 'Post' });
 await publish();
 
-const snap = { offsides: async (id: number) => (await call(`/kairos/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, throwins: async (id: number) => (await call(`/maximus/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, fouls: async (id: number) => (await call(`/hector/forecast?matchId=${id}`)).body.models?.[0]?.snapshot };
+const snap = { offsides: async (id: number) => (await call(`/kairos/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, throwins: async (id: number) => (await call(`/maximus/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, fouls: async (id: number) => (await call(`/hector/forecast?matchId=${id}`)).body.models?.[0]?.snapshot, cards: async (id: number) => (await call(`/nemesis/forecast?matchId=${id}`)).body.models?.[0]?.snapshot };
 const K = await snap.offsides(201), M = await snap.throwins(201), H = (await call('/maximus/forecast?matchId=201')).body.models.find((m: any) => m.name === 'Achilles'), line = 2.5;
 
 // ---- refusals store nothing
@@ -92,6 +95,9 @@ check('throw-ins: Achilles is saved under its own name beside MAXIMUS, with its 
 const FO = await snap.fouls(201), fo = await save({ market: 'fouls', matchId: 201, snapshot: FO, picks: { total: { line: 24.5, bet: 'over' } } }), fShown = (await call('/hector/forecast?matchId=201')).body.models[0].sides.total;
 check('fouls: saved as Hector, with the chance on the page', fo.status === 201 && fo.body.item.model === 'Hector' && fo.body.item.sides.total.expected === fShown.expected && near(fo.body.item.picks[0].probability, fShown.over.find((o: any) => o.line === 24.5).over), fo);
 check('fouls: the whole round is archived, and the same save again stores nothing', Number((await content(`market = 'team_fouls'`)).n) === 9 && (await save({ market: 'fouls', matchId: 201, snapshot: FO, picks: { total: { line: 24.5, bet: 'over' } } })).body.created === false);
+const CA = await snap.cards(201), ca = await save({ market: 'cards', matchId: 201, snapshot: CA, picks: { total: { line: 4.5, bet: 'over' }, away: { line: 1.5, bet: 'under' } } }), cShown = (await call('/nemesis/forecast?matchId=201')).body.models[0].sides.total;
+check('cards: saved as Nemesis, with the chance on the page, the whole round archived', ca.status === 201 && ca.body.item.model === 'Nemesis' && ca.body.item.sides.total.expected === cShown.expected && near(ca.body.item.picks.find((p: any) => p.side === 'total').probability, cShown.over.find((o: any) => o.line === 4.5).over) && Number((await content(`market = 'team_cards'`)).n) === 9, ca);
+await none('a foul forecast saved as cards', 409, /new results/, save({ market: 'cards', matchId: 201, snapshot: FO }));
 await none('a throw-in forecast saved as fouls', 409, /new results/, save({ market: 'fouls', matchId: 201, snapshot: M }));
 const c1 = await save({ market: 'shots', matchId: 201, snapshot: C1.runId, picks: { home: { line: 5.5, bet: 'over' } } }), far = await save({ market: 'shots', matchId: 204, snapshot: B2.runId });
 check('shots: saved with the chosen model; its fixed models can be saved at any time', c1.status === 201 && c1.body.item.model.startsWith('C1') && far.status === 201, [c1, far.status]);
@@ -107,7 +113,7 @@ check('an automatic forecast can be saved by hand afterwards', (await saved('?ma
 
 // ---- marks disturb nobody
 const archive = await content(ARCHIVE);
-check('the archives find nothing left to do', (await archiveKairos()).predictions === 0 && (await archiveMaximus()).predictions === 0 && (await archiveHector()).predictions === 0 && isDeepStrictEqual(await content(ARCHIVE), archive));
+check('the archives find nothing left to do', (await archiveKairos()).predictions === 0 && (await archiveMaximus()).predictions === 0 && (await archiveHector()).predictions === 0 && (await archiveNemesis()).predictions === 0 && isDeepStrictEqual(await content(ARCHIVE), archive));
 for (const sql of [`UPDATE matchup_predictions SET expected = 0 WHERE ${MARKS}`, `DELETE FROM matchup_predictions WHERE ${MARKS}`]) { let msg = 'accepted'; try { await db.query(sql); } catch (e) { msg = (e as Error).message; } check(`refused: ${sql.slice(0, 6)} of a saved forecast`, /append-only/.test(msg), msg); }
 check('all of that happened before kickoff', Date.now() < soon, Date.now() - soon);
 
@@ -115,7 +121,7 @@ check('all of that happened before kickoff', Date.now() < soon, Date.now() - soo
 await new Promise((r) => setTimeout(r, Math.max(0, soon - Date.now()) + 500));
 await none('saving after kickoff, archived or not', 409, /has started/, save({ market: 'offsides', matchId: 202, snapshot: K }));
 await none('a second line after kickoff', 409, /has started/, save({ market: 'shots', matchId: 201, snapshot: C1.runId, picks: { total: { line: 20.5, bet: 'over' } } }));
-await play(201, 0, 1, soon, { shots: [9, 4], offsides: [2, 1], throwins: [20, 15], fouls: [15, 12] });
+await play(201, 0, 1, soon, { shots: [9, 4], offsides: [2, 1], throwins: [20, 15], fouls: [15, 12], cards: [3, 2] });
 await play(202, 2, 3, soon, { shots: [7, 7], offsides: [1, 1], throwins: [18, 18] }, true);
 const after = await saved(), get = (id: number, market: string, kind = 'REAL', model = '') => after.items.find((x: any) => x.fixture.id === id && x.market === market && x.kind === kind && x.model.startsWith(model));
 const o = get(201, 'offsides'), t = get(201, 'offsides', 'TEST'), w = get(201, 'throwins', 'REAL', 'MAXIMUS'), h = get(201, 'throwins', 'REAL', 'Achilles'), s = get(201, 'shots', 'REAL', 'C1');
@@ -124,6 +130,8 @@ check('Over 2.5 with 3 offsides is right, Under 0.5 with 2 is wrong, and the TES
 check('Achilles gets the same result, and is judged and counted for itself', h.status === 'scored' && h.sides.total.actual === 35 && h.picks[0].won === false && after.summary.find((x: any) => x.model === 'Achilles').picks.decided === 1, h);
 const fDone = get(201, 'fouls');
 check('fouls: 27 against Over 24.5 is right, counted for itself', fDone.status === 'scored' && fDone.sides.total.actual === 27 && fDone.picks[0].won === true && after.summary.find((x: any) => x.market === 'fouls').picks.won === 1, fDone);
+const cDone = get(201, 'cards');
+check('cards: 5 against Over 4.5 is right, 2 against Under 1.5 is wrong', cDone.status === 'scored' && cDone.sides.total.actual === 5 && cDone.picks.find((p: any) => p.side === 'total').won === true && cDone.picks.find((p: any) => p.side === 'away').won === false && after.summary.find((x: any) => x.market === 'cards').picks.decided === 2, cDone);
 check('a result that is not proven judges nothing', get(202, 'throwins').status === 'unverified' && get(202, 'throwins').sides.total.actual === null && get(202, 'shots').status === 'unverified');
 const sum = (m: string, k = 'REAL') => after.summary.find((x: any) => x.market === m && x.kind === k && x.model !== 'Achilles');
 check('the summary counts lines and ranges, REAL and TEST apart', sum('offsides').picks.decided === 2 && sum('offsides').picks.won === 1 && near(sum('offsides').picks.expected, o.picks[0].probability + o.picks[1].probability) && sum('offsides', 'TEST').picks.won === 0 && sum('throwins').matches === 2 && sum('throwins').scored === 1
@@ -140,11 +148,12 @@ check('the new one is archived and saved', (await save({ market: 'offsides', mat
 
 // ---- the pages
 const show = await (await import('./kairos-page.mts')).pageRenderer(`http://127.0.0.1:${PORT}`);
-const all = await show('?tab=results'), off = await show('?tab=kairos&view=saved'), one = await show('?tab=maximus&league=2&match=203'), kpage = await show('?tab=kairos&league=2&match=203'), late = await show('?tab=kairos&league=2&match=204'), foulPage = await show('?tab=hector&view=saved');
-check('page: Results shows every market with right and wrong', ['Shots, Team', 'Offsides', 'Throw Ins', 'Fouls', 'right', 'wrong', 'Club 0 – Club 1'].every((x) => all.text.includes(x)) && !all.html.includes('>TEST</span>'), all.text.slice(0, 1500));
+const all = await show('?tab=results'), off = await show('?tab=kairos&view=saved'), one = await show('?tab=maximus&league=2&match=203'), kpage = await show('?tab=kairos&league=2&match=203'), late = await show('?tab=kairos&league=2&match=204'), foulPage = await show('?tab=hector&view=saved'), cardPage = await show('?tab=nemesis&view=saved');
+check('page: Results shows every market with right and wrong', ['Shots, Team', 'Offsides', 'Throw Ins', 'Fouls', 'Cards', 'right', 'wrong', 'Club 0 – Club 1'].every((x) => all.text.includes(x)) && !all.html.includes('>TEST</span>'), all.text.slice(0, 1500));
 check('page: Offsides, Saved shows only offsides', off.html.includes('data-saved="offsides"') && !off.html.includes('data-saved="throwins"'), off.text.slice(0, 600));
 check('page: both forecasts offer Save, and what is saved for the match', one.html.includes('data-save="throwins"') && kpage.html.includes('data-save="offsides"') && kpage.text.includes('Saved for this match'));
 check('page: Fouls, Saved shows only fouls, under Hector', foulPage.html.includes('data-saved="fouls"') && !foulPage.html.includes('data-saved="offsides"') && foulPage.text.includes('Hector'), foulPage.text.slice(0, 600));
+check('page: Cards, Saved shows only cards, under Nemesis', cardPage.html.includes('data-saved="cards"') && !cardPage.html.includes('data-saved="fouls"') && cardPage.text.includes('Nemesis'), cardPage.text.slice(0, 600));
 check('page: a month ahead it says when saving opens', late.text.includes('Saving opens on'), late.text.slice(0, 600));
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

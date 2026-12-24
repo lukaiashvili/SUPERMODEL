@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../api.ts';
 import { Distribution } from './Matchup.tsx';
+import { noBetter, OddsPanel, OddsRecord } from './Odds.tsx';
 import Results, { SavedForMatch, SavePanel } from './Saved.tsx';
 import { Empty, ErrorBox, Loading, Panel, fmtDate } from './ui.tsx';
 
@@ -70,11 +71,11 @@ function Snapshots({ rows, f, actual }: { rows: any[]; f: any; actual: any }) {
   );
 }
 
-function Forecast({ id }: { id: string }) {
+function Forecast({ id, info }: { id: string; info: any }) {
   const q = useQuery({ queryKey: ['hector-forecast', id], queryFn: () => api(`/api/hector/forecast${qs({ matchId: id })}`) });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
-  const d = q.data, f = d.fixture, m = d.models[0];
+  const d = q.data, f = d.fixture, m = d.models[0], league = info.competitions.find((c: any) => c.id === f.competition_id)?.name, t = info.model.test.by_league[league];
   return (
     <>
       {!m ? <Panel title={`${f.home} – ${f.away}`}><Empty>{d.status === 'closed' ? d.reason : <><b>No forecast.</b> {d.reason}</>}</Empty></Panel> : (
@@ -87,6 +88,7 @@ function Forecast({ id }: { id: string }) {
         </Panel>
       )}
       {m && <SavePanel key={m.snapshot} market="fouls" f={f} model={m.name} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
+      <OddsPanel key={f.id} market="fouls" f={f} models={d.models} limits={t && noBetter(t.total.crps, t.twoTeamAverage.crps) ? `In ${league} ${info.model.name} was no better than a simple average of both clubs.` : null} opensAt={!m || m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />
       <SavedForMatch id={f.id} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>
@@ -184,9 +186,9 @@ export default function Hector() {
             </select></div>
         </div>
       </Panel>
-      {view === 'record' ? <Record league={league} /> : (
+      {view === 'record' ? <><Record league={league} /><OddsRecord market="fouls" league={league} /></> : (
         <>
-          {match && <Forecast key={match} id={match} />}
+          {match && <Forecast key={match} id={match} info={info.data} />}
           {league && (fixtures.isLoading ? <Loading /> : fixtures.error ? <ErrorBox error={fixtures.error} /> : list.length ? <Fixtures rows={list} league={league} match={match} /> : <Panel><Empty>No upcoming matches in the calendar.</Empty></Panel>)}
           <About info={info.data} />
         </>

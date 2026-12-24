@@ -7,4 +7,5 @@ packages/analytics/kairos/models/*.json -text
 packages/analytics/maximus/models/*.json -text
 packages/analytics/achilles/models/*.json -text
 packages/analytics/hector/models/*.json -text
+packages/analytics/nemesis/models/*.json -text
 packages/analytics/vortex-joint/runs/*.f64 binary

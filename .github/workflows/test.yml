@@ -84,6 +84,15 @@ jobs:
           node --import tsx apps/api/scripts/kairos-value-test.mts
           npm run backup -- backup "$RUNNER_TEMP/kvalue-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/kvalue-backup/*
+      # Bookmaker prices for Throw Ins and Fouls. Restored too: prices of started matches must survive a restore.
+      - name: Bookmaker odds
+        run: |
+          node scripts/temp-db.mjs create fa_odds_test "$RUNNER_TEMP/odds-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/odds-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/odds-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/odds-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/odds-backup/*
       # The learning, archive and page of the throw-in engine.
       - name: MAXIMUS predictions
         run: |
@@ -102,6 +111,15 @@ jobs:
           node --import tsx apps/api/scripts/hector-test.mts
           npm run backup -- backup "$RUNNER_TEMP/hector-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/hector-backup/*
+      # The learning, archive and page of the card engine.
+      - name: NEMESIS predictions
+        run: |
+          node scripts/temp-db.mjs create fa_nemesis_test "$RUNNER_TEMP/nemesis-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/nemesis-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/nemesis-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/nemesis-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/nemesis-backup/*
       # Saving by hand in every market, and the results. Restored too: saves of started matches must survive a restore.
       - name: Saved forecasts
         run: |
@@ -111,6 +129,12 @@ jobs:
           node --import tsx apps/api/scripts/saved-test.mts
           npm run backup -- backup "$RUNNER_TEMP/saved-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/saved-backup/*
+      - name: Standings
+        run: |
+          node scripts/temp-db.mjs create fa_standings_test "$RUNNER_TEMP/standings-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/standings-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/standings-test.mts
       # Its own database, because the archive test needs an empty one. Backed up and restored too, so the views are covered with data.
       - name: Statistics layer
         run: |
