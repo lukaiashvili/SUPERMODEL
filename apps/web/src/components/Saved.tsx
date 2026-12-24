@@ -7,11 +7,11 @@ import { Empty, ErrorBox, Loading, Panel, fmtDate, modelName } from './ui.tsx';
 // Saving a forecast and seeing what became of it: the same for every market.
 type Side = 'home' | 'away' | 'total';
 type Kind = 'REAL' | 'TEST';
-type Market = 'shots' | 'offsides' | 'throwins' | 'fouls' | 'cards';
+type Market = 'shots' | 'offsides' | 'throwins' | 'fouls' | 'cards' | 'corners';
 const SIDES: Side[] = ['home', 'away', 'total'];
-export const MARKET: Record<Market | 'players', string> = { shots: 'Shots, Team', players: 'Shots, Players', offsides: 'Offsides', throwins: 'Throw Ins', fouls: 'Fouls', cards: 'Cards' };
+export const MARKET: Record<Market | 'players', string> = { shots: 'Shots, Team', players: 'Shots, Players', offsides: 'Offsides', throwins: 'Throw Ins', fouls: 'Fouls', cards: 'Cards', corners: 'Corners' };
 /** The forecast query that shows whether it is archived, asked again after a save. */
-const FORECAST: Partial<Record<Market, string>> = { offsides: 'kairos-forecast', throwins: 'maximus-forecast', fouls: 'hector-forecast', cards: 'nemesis-forecast' };
+const FORECAST: Partial<Record<Market, string>> = { offsides: 'kairos-forecast', throwins: 'maximus-forecast', fouls: 'hector-forecast', cards: 'nemesis-forecast', corners: 'corners-forecast' };
 const KIND: Record<Kind, string> = { REAL: 'A forecast you want to be judged by. Counts in the results.', TEST: 'Only trying something out. Its results are kept apart.' };
 const STATUS: Record<string, [string, string]> = {
   waiting: ['s-pending', 'Waiting'], scored: ['s-collected', 'Result attached'], unverified: ['s-partial', 'Result not verified'], kickoff_unclear: ['s-partial', 'Not provably before kickoff'],

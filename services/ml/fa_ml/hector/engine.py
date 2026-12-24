@@ -26,12 +26,12 @@ def run(bs, n: int, p: dict, until: str | None = None):
     return W.run(bs, n, {**DEFAULTS, **p}, until=until)
 
 
-def average(m, bs, kind: str, k_team: float, k_level: float) -> np.ndarray:
+def average(m, bs, kind: str, k_team: float, k_level: float, prior: np.ndarray = PRIOR) -> np.ndarray:
     """(n, 2) means of the comparisons. league: average of the league and season at home and away; team: the club's own average;
     two: the mean of what a club commits and what its opponent draws. All from earlier weeks of the season, shrunk to the league."""
     mu, seasons, last, y = np.empty((len(m), 2)), {}, {}, m[["yh", "ya"]].to_numpy(float)
     for b in bs:
-        a = seasons.setdefault((b.league, b.season), {"sum": np.zeros(2), "n": 0, "commits": {}, "draws": {}, "base": last.get(b.league, PRIOR)})
+        a = seasons.setdefault((b.league, b.season), {"sum": np.zeros(2), "n": 0, "commits": {}, "draws": {}, "base": last.get(b.league, prior)})
         level = (a["sum"] + k_level * a["base"]) / (a["n"] + k_level)
 
         def of(q: str, club: int) -> float:

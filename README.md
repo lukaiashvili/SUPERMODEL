@@ -317,6 +317,31 @@ second yellow 3 together. Only cards of players who are on the pitch count.
   site with the Python code to 1e-9.
 - Archive market `team_cards`, after an import and in the cron task `nemesis-archive`; Save and Record work as for MAXIMUS. No migration.
 
+## Corners, and shots with corners on one slip
+
+Corners of the home team, the away team and the match in five leagues, on the Predictions page under Corners, together with a form for the bookmaker's
+lines and odds for shots and for corners. "Corners" is a working label, not a final name.
+
+- Every club has a number for the corners it wins and one for those it allows, and the same two for shots; the forecast uses both.
+  `packages/analytics/src/corners.ts` learns them again from the finished matches after every import.
+- WhoScored leaves `cornersTotal` empty when a team had none. It counts as 0 only in a verified match without a successful `CornerAwarded` event of that
+  team; otherwise the match is left out.
+- **Shots come from VORTEX C4**, unchanged: one model for all five leagues, and the one the link was measured with. That is no verdict on the others. A
+  club C4 was not trained on gets corners but no combinations.
+- Shots and corners of one match rise together. The link (`packages/analytics/src/combo.ts`) is one number for each of five relations: total + total, same
+  team, opposite teams, team shots + all corners, all shots + team corners. It never changes the single chances.
+- For each pair of saved or typed lines the page shows the chance of both, the fair price, the product of the two odds and the difference. Combinations are
+  not stored: they are worked out from the saved prices and the last forecasts archived before kickoff. **Experimental**: whether a bookmaker takes
+  a pair, and by whose count it settles, is not known here. Results are WhoScored counts.
+- Settings and links come from 2024/25 and 2025/26 alone. On 743 matches of 2026/27 the CRPS of the total was 2.3% below the league average and 1.2% below
+  the average of both clubs; **for the total in Ligue 1 and the Bundesliga there was no gain over the latter.** On 651 matches both totals went over
+  their middle line in 33.5%; multiplied chances say 25.1%, the model 29.8%. Those matches had been used in earlier research, so this is no independent
+  proof: `services/ml/reports/corners.json`.
+- `python -m fa_ml.corners.release` (in `services/ml`) writes the model file, the parity cases and the report; it tunes nothing. The test compares the
+  site with the Python code to 1e-9.
+- Archive market `team_corners`, after an import and in the cron task `corners-archive`; Save and Record work as for MAXIMUS. No migration: prices are
+  in `market_odds` with the markets `shots` and `corners`.
+
 ## Status
 
 See `docs/STATUS.md`.

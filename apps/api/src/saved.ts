@@ -10,6 +10,7 @@
 // Player forecasts belong to line-ups and are saved by vortex-player.ts; here they are only read, so that all results stand in one list.
 import type { PoolClient } from 'pg';
 import { getPool, withTransaction } from '@fa/db';
+import { archiveCorners, cornersActuals, cornersForecast } from './corners.ts';
 import { archiveHector, hectorActuals, hectorForecast } from './hector.ts';
 import { archiveKairos, ARCHIVE_DAYS, kairosActuals, kairosForecast } from './kairos.ts';
 import { archiveMaximus, maximusActuals, maximusForecast } from './maximus.ts';
@@ -17,7 +18,7 @@ import { archiveNemesis, nemesisActuals, nemesisForecast } from './nemesis.ts';
 import { createPrediction, runIdentity, savedTeams, type Status } from './vortex.ts';
 import { savedPlayerForecasts } from './vortex-player.ts';
 
-export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins', fouls: 'team_fouls', cards: 'team_cards' } as const;
+export const MARKETS = { shots: 'team_shots_total', offsides: 'team_offsides', throwins: 'team_throw_ins', fouls: 'team_fouls', cards: 'team_cards', corners: 'team_corners' } as const;
 export type Market = keyof typeof MARKETS;
 export type Kind = 'REAL' | 'TEST';
 type Side = 'home' | 'away' | 'total';
@@ -42,11 +43,17 @@ export const LEARNING = {
   throwins: { forecast: maximusForecast, archive: archiveMaximus, actuals: maximusActuals },
   fouls: { forecast: hectorForecast, archive: archiveHector, actuals: hectorActuals },
   cards: { forecast: nemesisForecast, archive: archiveNemesis, actuals: nemesisActuals },
+  corners: { forecast: cornersForecast, archive: archiveCorners, actuals: cornersActuals },
 };
 
-/** The archived forecasts of all three sides, by state, of what the user looked at. What is not archived yet is archived now, in the way its market
+/** The archived forecasts of all three sides, by state, of what the user looked at. Shots are named by their model run, whose forecast never changes. What is not archived yet is archived now, in the way its market
  *  always does it. A state that could not be archived is missing in the answer. */
-export async function archivedStates(market: keyof typeof LEARNING, matchId: number, snapshots: string[]): Promise<Map<string, Row[]>> {
+export async function archivedStates(market: Market, matchId: number, snapshots: string[]): Promise<Map<string, Row[]>> {
+  if (market === 'shots') {
+    const out = new Map<string, Row[]>();
+    for (const run of snapshots) { await createPrediction(matchId, run, 'archive'); out.set(run, await archivedRows(market, matchId, runIdentity(run)!)); }      // asked again it returns what is there
+    return out;
+  }
   const engine = LEARNING[market], f = await engine.forecast(matchId);
   if (f.status !== 'available') throw new SaveError(409, `Not saved: ${f.reason}`);
   if (!snapshots.every((s) => f.models.some((m: { snapshot: string }) => m.snapshot === s))) throw new SaveError(409, 'Not saved: new results have been imported since you opened this page. Reload it and check the new numbers first.');
@@ -59,16 +66,15 @@ export async function archivedStates(market: keyof typeof LEARNING, matchId: num
   return read();
 }
 
+/** Proven results of the given matches, as the forecasts of the market are scored. */
+export const actualsOf = async (market: Market, ids: number[]): Promise<Map<number, Record<Side, number>>> => (market === 'shots'
+  ? new Map((await savedTeams('p.source_match_id = ANY($1::int[])', [ids])).flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))) : LEARNING[market].actuals(ids));
+
 /** The archived forecast the user looked at. */
 async function archivedForecast(q: SaveRequest): Promise<{ sha: string; rows: Row[] }> {
-  if (q.market === 'shots') {
-    await createPrediction(q.matchId, q.snapshot, 'archive');                 // a run is named by its ID; asked again it returns what is there
-    const sha = runIdentity(q.snapshot)!;
-    return { sha, rows: await archivedRows(q.market, q.matchId, sha) };
-  }
   const rows = (await archivedStates(q.market, q.matchId, [q.snapshot])).get(q.snapshot);
   if (!rows) throw new SaveError(409, 'Not saved: the forecast could not be archived. Try again in a minute.');
-  return { sha: q.snapshot, rows };
+  return { sha: q.market === 'shots' ? runIdentity(q.snapshot)! : q.snapshot, rows };
 }
 
 const mark = async (c: PoolClient, market: string, predictionId: string, extra: object) => (await c.query(`INSERT INTO matchup_predictions (source_match_id, home_team_source_id, away_team_source_id, model_sha256, market, side, model_status, expected, forecast)
@@ -137,8 +143,8 @@ export async function savedForecasts(q: { matchId?: number; competitionId?: numb
     WHERE p.source = 'whoscored' AND p.market LIKE 'saved/%' AND ${where} ORDER BY p.id`, params)).rows;
   const teams = await savedTeams(where, params), players = await savedPlayerForecasts(where, params);
   const of = (m: Market) => [...new Set(marks.filter((r) => r.market.startsWith(`saved/${MARKETS[m]}/`)).map((r) => r.id as number))];
-  const [offsides, throwins, fouls, cards] = await Promise.all((['offsides', 'throwins', 'fouls', 'cards'] as const).map((m) => { const ids = of(m); return ids.length ? LEARNING[m].actuals(ids) : new Map(); }));
-  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins, fouls, cards };
+  const [offsides, throwins, fouls, cards, corners] = await Promise.all((['offsides', 'throwins', 'fouls', 'cards', 'corners'] as const).map((m) => { const ids = of(m); return ids.length ? LEARNING[m].actuals(ids) : new Map(); }));
+  const actuals: Record<Market, Map<number, Record<Side, number>>> = { shots: new Map(teams.flatMap((f) => (f.actual ? [[f.id, f.actual] as const] : []))), offsides, throwins, fouls, cards, corners };
 
   const items: Item[] = [], by = new Map<string, any[]>();
   for (const r of marks) { const [, name, kind] = r.market.split('/'), k = `${r.id}/${name}/${kind}/${r.model_sha256}`; by.set(k, [...(by.get(k) ?? []), r]); }

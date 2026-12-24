@@ -88,7 +88,7 @@ function Forecast({ id, info }: { id: string; info: any }) {
         </Panel>
       )}
       {m && <SavePanel key={m.snapshot} market="fouls" f={f} model={m.name} snapshot={m.snapshot} sides={m.sides} opensAt={m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />}
-      <OddsPanel key={f.id} market="fouls" f={f} models={d.models} limits={t && noBetter(t.total.crps, t.twoTeamAverage.crps) ? `In ${league} ${info.model.name} was no better than a simple average of both clubs.` : null} opensAt={!m || m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />
+      <OddsPanel key={f.id} parts={[{ market: 'fouls', models: d.models }]} f={f} limits={t && noBetter(t.total.crps, t.twoTeamAverage.crps) ? `In ${league} ${info.model.name} was no better than a simple average of both clubs.` : null} opensAt={!m || m.archivedAt ? null : new Date(Date.parse(f.kickoff_at) - d.archiveDays * 86_400_000)} />
       <SavedForMatch id={f.id} />
       {d.archived.length > 0 && <Snapshots rows={d.archived} f={f} actual={d.actual} />}
     </>

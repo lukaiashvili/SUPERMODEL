@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import { TopBar } from '../App.tsx';
+import Corners from '../components/Corners.tsx';
 import Hector from '../components/Hector.tsx';
 import Kairos from '../components/Kairos.tsx';
 import Maximus from '../components/Maximus.tsx';
@@ -18,10 +19,11 @@ const VIEWS = {
   maximus: ['Throw-ins of both teams and the match in five leagues', Maximus],
   hector: ['Fouls of both teams and the match in five leagues', Hector],
   nemesis: ['Cards of both teams and the match in five leagues', Nemesis],
+  corners: ['Corners of both teams and the match, and shots with corners on one slip', Corners],
   results: ['Every forecast you saved, in all markets, and how it turned out', () => <Results />],
 } as const;
 type View = keyof typeof VIEWS;
-const TABS: [View, string][] = [['matchup', 'Matchup'], ['vortex', 'Shots'], ['kairos', 'Offsides'], ['maximus', 'Throw Ins'], ['hector', 'Fouls'], ['nemesis', 'Cards'], ['results', 'Results']];
+const TABS: [View, string][] = [['matchup', 'Matchup'], ['vortex', 'Shots'], ['corners', 'Corners'], ['kairos', 'Offsides'], ['maximus', 'Throw Ins'], ['hector', 'Fouls'], ['nemesis', 'Cards'], ['results', 'Results']];
 const SHOTS: [View, string][] = [['vortex', 'Team'], ['vortex-player', 'Players']];
 
 export default function Predictions() {
