@@ -16,6 +16,7 @@ import { archiveAfterImports, kairosRoutes } from './routes/kairos.ts';
 import { kairosValueRoutes } from './routes/kairos-value.ts';
 import { archiveMaximusAfterImports, maximusRoutes } from './routes/maximus.ts';
 import { archiveHectorAfterImports, hectorRoutes } from './routes/hector.ts';
+import { standingsRoutes } from './routes/standings.ts';
 import { savedRoutes } from './routes/saved.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -100,6 +101,7 @@ archiveMaximusAfterImports(app);
 archiveHectorAfterImports(app);
 archiveTeamsAfterImports(app);
 await app.register(publicRoutes, { prefix: '/api' });
+await app.register(standingsRoutes, { prefix: '/api' });
 await app.register(vortexRoutes, { prefix: '/api' });
 await app.register(vortexPlayerRoutes, { prefix: '/api' });
 await app.register(kairosRoutes, { prefix: '/api' });
