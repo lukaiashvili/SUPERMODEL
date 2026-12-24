@@ -120,6 +120,14 @@ jobs:
           node --import tsx apps/api/scripts/nemesis-test.mts
           npm run backup -- backup "$RUNNER_TEMP/nemesis-backup"
           node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/nemesis-backup/*
+      - name: Corners predictions
+        run: |
+          node scripts/temp-db.mjs create fa_corners_test "$RUNNER_TEMP/corners-url"
+          export DATABASE_URL="$(cat "$RUNNER_TEMP/corners-url")"
+          npm run migrate
+          node --import tsx apps/api/scripts/corners-test.mts
+          npm run backup -- backup "$RUNNER_TEMP/corners-backup"
+          node --import tsx packages/db/scripts/restore-test.mts "$RUNNER_TEMP"/corners-backup/*
       # Saving by hand in every market, and the results. Restored too: saves of started matches must survive a restore.
       - name: Saved forecasts
         run: |

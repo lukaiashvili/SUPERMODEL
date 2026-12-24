@@ -7,6 +7,7 @@
 //   maximus-archive  the same for the throw-in forecasts of MAXIMUS and Achilles
 //   hector-archive   the same for the foul forecasts of Hector
 //   nemesis-archive  the same for the card forecasts of Nemesis
+//   corners-archive  the same for the corner forecasts
 //   vortex-archive   the VORTEX Team shot forecasts of B2, C4 and C5 for the same days, once per match
 //   weekly-backup    full backup to the private bucket when the newest verified copy is a week old (keeps 4)
 //
@@ -15,6 +16,7 @@ import os from 'node:os';
 import { getPool, closePool } from '@fa/db';
 import { runWeeklyBackup, storeConfigured } from '@fa/db/src/backup-store.ts';
 import { claimNextJob, processJob, recoverExpiredLeases } from '@fa/importer';
+import { archiveCorners } from './corners.ts';
 import { archiveHector } from './hector.ts';
 import { archiveKairos } from './kairos.ts';
 import { archiveMaximus } from './maximus.ts';
@@ -66,6 +68,11 @@ async function nemesisArchive(): Promise<TaskResult> {
   return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
 }
 
+async function cornersArchive(): Promise<TaskResult> {
+  const r = await archiveCorners();
+  return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
+}
+
 async function vortexArchive(): Promise<TaskResult> {
   const r = await archiveTeams();
   return { status: r.predictions ? 'succeeded' : 'skipped', detail: r };
@@ -77,7 +84,7 @@ async function weeklyBackup(): Promise<TaskResult> {
   return { status: r.status === 'created' ? 'succeeded' : 'skipped', detail: r };
 }
 
-const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'maximus-archive': maximusArchive, 'hector-archive': hectorArchive, 'nemesis-archive': nemesisArchive, 'vortex-archive': vortexArchive, 'weekly-backup': weeklyBackup };
+const tasks: Record<string, () => Promise<TaskResult>> = { 'import-monitor': importMonitor, 'matchup-archive': matchupArchive, 'kairos-archive': kairosArchive, 'maximus-archive': maximusArchive, 'hector-archive': hectorArchive, 'nemesis-archive': nemesisArchive, 'corners-archive': cornersArchive, 'vortex-archive': vortexArchive, 'weekly-backup': weeklyBackup };
 
 async function run() {
   const only = process.argv[2];

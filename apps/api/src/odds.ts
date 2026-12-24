@@ -4,10 +4,10 @@
 // is calculated when it is read, from the archived distributions. No model, archive run or record reads prices.
 import { compare, isLine, isOdds, returned, settleOver, type Bet, type Comparison } from '@fa/analytics/src/odds.ts';
 import { getPool, withTransaction } from '@fa/db';
-import { archivedStates, LEARNING, MARKETS, SaveError, type Kind } from './saved.ts';
+import { actualsOf, archivedStates, MARKETS, SaveError, type Kind } from './saved.ts';
 
 /** To add a market of saved.ts, name it here and show OddsPanel and OddsRecord on its page. */
-export const ODDS_MARKETS = ['throwins', 'fouls'] as const;
+export const ODDS_MARKETS = ['throwins', 'fouls', 'shots', 'corners'] as const;
 export type OddsMarket = (typeof ODDS_MARKETS)[number];
 type Side = 'home' | 'away' | 'total';
 export interface PriceInput { side: Side; line: number; over: number; under: number }
@@ -67,7 +67,7 @@ export async function readOdds(q: { market: OddsMarket; matchId?: number; compet
   const rows = (await getPool().query(`SELECT o.id, o.kind, o.side, o.line::float8 AS line, o.over_odds::float8 AS over, o.under_odds::float8 AS under, o.entered_at, b.name AS bookmaker, o.source_match_id AS match_id,
       EXISTS (SELECT 1 FROM market_odds_mistakes x WHERE x.odds_id = o.id) AS mistake, o.entered_at < least(f.start_time_utc, m.kickoff_at) AS pre_match, coalesce(m.status = 'finished', false) AS finished,
       f.tournament_source_id AS competition_id, f.start_time_utc AS kickoff_at, coalesce(h.name, f.home_team_name, 'Team ' || f.home_team_source_id) AS home, coalesce(a.name, f.away_team_name, 'Team ' || f.away_team_source_id) AS away,
-      (SELECT json_agg(json_build_object('name', k.params->>'name', 'version', k.version, 'predictionId', p.id, 'pmf', p.forecast->'pmf') ORDER BY array_position(o.prediction_ids, p.id))
+      (SELECT json_agg(json_build_object('name', concat_ws(' ', k.params->>'model', k.params->>'name'), 'version', k.version, 'predictionId', p.id, 'pmf', p.forecast->'pmf') ORDER BY array_position(o.prediction_ids, p.id))
         FROM matchup_predictions p JOIN matchup_models k ON k.sha256 = p.model_sha256 WHERE p.id = ANY(o.prediction_ids)) AS models
     FROM market_odds o JOIN bookmakers b ON b.id = o.bookmaker_id JOIN season_fixtures f ON f.source = o.source AND f.source_match_id = o.source_match_id
     LEFT JOIN teams h ON h.source = f.source AND h.source_id = f.home_team_source_id LEFT JOIN teams a ON a.source = f.source AND a.source_id = f.away_team_source_id
@@ -75,7 +75,7 @@ export async function readOdds(q: { market: OddsMarket; matchId?: number; compet
     WHERE o.source = 'whoscored' AND o.market = $1 AND ($2::int IS NULL OR o.source_match_id = $2) AND ($3::int IS NULL OR f.tournament_source_id = $3)
     ORDER BY f.start_time_utc DESC, o.source_match_id, array_position(ARRAY['home', 'away', 'total'], o.side), o.line, o.id`, [MARKETS[q.market], q.matchId ?? null, q.competitionId ?? null])).rows;
   const finished = [...new Set(rows.filter((r) => r.finished).map((r) => r.match_id as number))];
-  const actuals: Map<number, Record<Side, number>> = finished.length ? await LEARNING[q.market].actuals(finished) : new Map();
+  const actuals: Map<number, Record<Side, number>> = finished.length ? await actualsOf(q.market, finished) : new Map();
   const last = new Map<string, string>();
   for (const r of rows) if (!r.mistake && r.pre_match) last.set([r.match_id, r.kind, r.side, r.line, r.bookmaker].join('/'), r.id);      // rows of one line come in the order they were entered
   const prices = rows.map((r): SavedPrice => {
@@ -93,6 +93,11 @@ export async function bookmakers() {
 }
 
 const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+/** Average difference of two errors, one pair a match, with its 95% range from 10 matches on. */
+export function against(own: number[], theirs: number[]) {
+  const d = own.map((x, i) => x - theirs[i]), n = d.length, difference = mean(d), half = n >= 10 ? 1.96 * Math.sqrt(d.reduce((s, x) => s + (x - difference) ** 2, 0) / (n - 1) / n) : null;
+  return { matches: n, error: mean(own), bookmaker: mean(theirs), difference, range: half === null ? null : [difference - half, difference + half] as [number, number] };
+}
 
 /**
  * Model against bookmaker on REAL prices with a result, for each model and side. The error is the squared distance between the probability of Over and
@@ -105,10 +110,9 @@ function evaluate(prices: SavedPrice[]) {
     const rows = done.flatMap((p) => { const m = p.models.find((x) => x.name === model); return m && (side === 'all' || p.side === side) ? [{ p, m }] : []; }), by = new Map<number, [number, number][]>();
     for (const { p, m } of rows) if (p.won !== 'refund') { const y = p.won === 'over' ? 1 : 0; by.set(p.fixture.id, [...(by.get(p.fixture.id) ?? []), [(m.over.probability - y) ** 2, (m.over.market - y) ** 2]]); }
     if (!by.size) return [];
-    const own = [...by.values()].map((v) => mean(v.map((x) => x[0]))), theirs = [...by.values()].map((v) => mean(v.map((x) => x[1]))), d = own.map((x, i) => x - theirs[i]), n = d.length, diff = mean(d);
-    const half = n >= 10 ? 1.96 * Math.sqrt(d.reduce((s, x) => s + (x - diff) ** 2, 0) / (n - 1) / n) : null;
+    const own = [...by.values()].map((v) => mean(v.map((x) => x[0]))), theirs = [...by.values()].map((v) => mean(v.map((x) => x[1])));
     // One unit on every side whose expected value was positive, the same for each: a measure, not advice.
     const back = rows.flatMap(({ p, m }) => (['over', 'under'] as const).filter((b) => m[b].ev > 0).map((b) => returned(p.actual!, p, b)));
-    return [{ model, side, matches: n, prices: rows.length, error: mean(own), bookmaker: mean(theirs), difference: diff, range: half === null ? null : [diff - half, diff + half] as [number, number], positive: back.length, returned: back.length ? mean(back) : null }];
+    return [{ model, side, prices: rows.length, ...against(own, theirs), positive: back.length, returned: back.length ? mean(back) : null }];
   }));
 }

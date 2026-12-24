@@ -706,3 +706,5 @@ tr[data-prediction] > td:last-child, tr[data-prediction]:hover > td:last-child {
 .od-entry thead th { white-space: normal; padding: 8px; vertical-align: bottom; }
 .od-side .faint { font-weight: 400; margin-left: 6px; }
 th.od-model, td.od-model { border-left: 1px solid var(--line); }
+.co-table td { vertical-align: top; line-height: 1.45; }
+.co-table .kv-up { font-weight: 650; }

@@ -1,0 +1,1795 @@
+{
+ "note": "Retrospective: every setting comes from 2024/25 and 2025/26 alone, but the 2026/27 matches scored here had already been looked at. Not an independent proof.",
+ "data_sha256": "49ef8e23614619bba76716cea28867da442998305d25fea384c883e07db085f9",
+ "test_matches": 743,
+ "settings": {
+  "corners": {
+   "sd_att": 0.15876,
+   "sd_def": 0.1396,
+   "carry_att": 0.84663,
+   "carry_def": 0.74451,
+   "drift": 0.00523,
+   "level": 1.40837,
+   "sd_level": 0.06387,
+   "carry_level": 0.5,
+   "home": 0.19997,
+   "sd_home": 0.03,
+   "new_att": 0.0,
+   "new_def": 0.0,
+   "size": 12.08726,
+   "latent_cov": 0.0
+  },
+  "shots": {
+   "sd_att": 0.15626,
+   "sd_def": 0.13679,
+   "carry_att": 0.88559,
+   "carry_def": 0.79776,
+   "drift": 0.01162,
+   "level": 2.37941,
+   "sd_level": 0.06551,
+   "carry_level": 0.5,
+   "home": 0.20441,
+   "sd_home": 0.03,
+   "new_att": 0.0,
+   "new_def": 0.0,
+   "size": 26.11422,
+   "latent_cov": 0.0
+  },
+  "a": 0.41248,
+  "b": 0.4187,
+  "size": 12.61227,
+  "rho": -0.24615,
+  "links": {
+   "own": 0.45689,
+   "cross": -0.23361,
+   "total": 0.29972,
+   "team_total": 0.17307,
+   "total_team": 0.18267
+  },
+  "averages": {
+   "league": [
+    4.78336,
+    1,
+    80,
+    8
+   ],
+   "team": [
+    4.7386,
+    10,
+    80,
+    8
+   ],
+   "two": [
+    4.71071,
+    2,
+    80,
+    10
+   ]
+  }
+ },
+ "models": {
+  "Corners": {
+   "all": {
+    "matches": 743,
+    "home": {
+     "mae": 2.27064,
+     "nll": 2.41057,
+     "crps": 1.5755,
+     "bias": -0.0457,
+     "coverage": {
+      "80": {
+       "observed": 0.86676,
+       "promised": 0.85727
+      }
+     }
+    },
+    "away": {
+     "mae": 2.00384,
+     "nll": 2.29334,
+     "crps": 1.40567,
+     "bias": -0.12478,
+     "coverage": {
+      "80": {
+       "observed": 0.88156,
+       "promised": 0.871
+      }
+     }
+    },
+    "total": {
+     "mae": 2.73098,
+     "nll": 2.63002,
+     "crps": 1.91252,
+     "bias": -0.17048,
+     "coverage": {
+      "80": {
+       "observed": 0.83849,
+       "promised": 0.84875
+      }
+     }
+    }
+   },
+   "Premier League": {
+    "matches": 160,
+    "home": {
+     "mae": 2.26031,
+     "nll": 2.40988,
+     "crps": 1.59325,
+     "bias": -0.19259,
+     "coverage": {
+      "80": {
+       "observed": 0.8625,
+       "promised": 0.86004
+      }
+     }
+    },
+    "away": {
+     "mae": 1.82031,
+     "nll": 2.19581,
+     "crps": 1.23893,
+     "bias": 0.06652,
+     "coverage": {
+      "80": {
+       "observed": 0.9375,
+       "promised": 0.86906
+      }
+     }
+    },
+    "total": {
+     "mae": 2.56165,
+     "nll": 2.58491,
+     "crps": 1.83013,
+     "bias": -0.12607,
+     "coverage": {
+      "80": {
+       "observed": 0.8375,
+       "promised": 0.84648
+      }
+     }
+    }
+   },
+   "LaLiga": {
+    "matches": 171,
+    "home": {
+     "mae": 2.27765,
+     "nll": 2.42911,
+     "crps": 1.56966,
+     "bias": -0.1684,
+     "coverage": {
+      "80": {
+       "observed": 0.8538,
+       "promised": 0.85693
+      }
+     }
+    },
+    "away": {
+     "mae": 1.9793,
+     "nll": 2.27119,
+     "crps": 1.39275,
+     "bias": -0.0648,
+     "coverage": {
+      "80": {
+       "observed": 0.88304,
+       "promised": 0.87296
+      }
+     }
+    },
+    "total": {
+     "mae": 3.05709,
+     "nll": 2.73616,
+     "crps": 2.12382,
+     "bias": -0.2332,
+     "coverage": {
+      "80": {
+       "observed": 0.78947,
+       "promised": 0.84688
+      }
+     }
+    }
+   },
+   "Serie A": {
+    "matches": 160,
+    "home": {
+     "mae": 2.44246,
+     "nll": 2.42221,
+     "crps": 1.64276,
+     "bias": 0.11255,
+     "coverage": {
+      "80": {
+       "observed": 0.86875,
+       "promised": 0.85728
+      }
+     }
+    },
+    "away": {
+     "mae": 2.09157,
+     "nll": 2.34616,
+     "crps": 1.49941,
+     "bias": -0.42208,
+     "coverage": {
+      "80": {
+       "observed": 0.85,
+       "promised": 0.87145
+      }
+     }
+    },
+    "total": {
+     "mae": 2.76125,
+     "nll": 2.64057,
+     "crps": 1.93809,
+     "bias": -0.30953,
+     "coverage": {
+      "80": {
+       "observed": 0.81875,
+       "promised": 0.85087
+      }
+     }
+    }
+   },
+   "Bundesliga": {
+    "matches": 126,
+    "home": {
+     "mae": 2.03001,
+     "nll": 2.38673,
+     "crps": 1.49196,
+     "bias": -0.04078,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.85491
+      }
+     }
+    },
+    "away": {
+     "mae": 2.05331,
+     "nll": 2.31878,
+     "crps": 1.43921,
+     "bias": -0.12271,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.86576
+      }
+     }
+    },
+    "total": {
+     "mae": 2.65086,
+     "nll": 2.60961,
+     "crps": 1.84542,
+     "bias": -0.16349,
+     "coverage": {
+      "80": {
+       "observed": 0.90476,
+       "promised": 0.84807
+      }
+     }
+    }
+   },
+   "Ligue 1": {
+    "matches": 126,
+    "home": {
+     "mae": 2.29668,
+     "nll": 2.39535,
+     "crps": 1.55903,
+     "bias": 0.10149,
+     "coverage": {
+      "80": {
+       "observed": 0.87302,
+       "promised": 0.85655
+      }
+     }
+    },
+    "away": {
+     "mae": 2.10932,
+     "nll": 2.35474,
+     "crps": 1.48233,
+     "bias": -0.07365,
+     "coverage": {
+      "80": {
+       "observed": 0.84921,
+       "promised": 0.87547
+      }
+     }
+    },
+    "total": {
+     "mae": 2.54514,
+     "nll": 2.55024,
+     "crps": 1.76499,
+     "bias": 0.02783,
+     "coverage": {
+      "80": {
+       "observed": 0.86508,
+       "promised": 0.85218
+      }
+     }
+    }
+   }
+  },
+  "League average": {
+   "all": {
+    "matches": 743,
+    "home": {
+     "mae": 2.3846,
+     "nll": 2.46583,
+     "crps": 1.66662,
+     "bias": -0.14356,
+     "coverage": {
+      "80": {
+       "observed": 0.85061,
+       "promised": 0.84576
+      }
+     }
+    },
+    "away": {
+     "mae": 2.13596,
+     "nll": 2.35196,
+     "crps": 1.48861,
+     "bias": -0.08888,
+     "coverage": {
+      "80": {
+       "observed": 0.88156,
+       "promised": 0.88811
+      }
+     }
+    },
+    "total": {
+     "mae": 2.79332,
+     "nll": 2.65045,
+     "crps": 1.95755,
+     "bias": -0.23245,
+     "coverage": {
+      "80": {
+       "observed": 0.82369,
+       "promised": 0.83534
+      }
+     }
+    }
+   },
+   "Premier League": {
+    "matches": 160,
+    "home": {
+     "mae": 2.34881,
+     "nll": 2.46977,
+     "crps": 1.67984,
+     "bias": -0.209,
+     "coverage": {
+      "80": {
+       "observed": 0.85,
+       "promised": 0.83979
+      }
+     }
+    },
+    "away": {
+     "mae": 1.91457,
+     "nll": 2.25159,
+     "crps": 1.30963,
+     "bias": 0.19819,
+     "coverage": {
+      "80": {
+       "observed": 0.925,
+       "promised": 0.89095
+      }
+     }
+    },
+    "total": {
+     "mae": 2.59726,
+     "nll": 2.59592,
+     "crps": 1.8463,
+     "bias": -0.01081,
+     "coverage": {
+      "80": {
+       "observed": 0.8125,
+       "promised": 0.81364
+      }
+     }
+    }
+   },
+   "LaLiga": {
+    "matches": 171,
+    "home": {
+     "mae": 2.48711,
+     "nll": 2.51584,
+     "crps": 1.71989,
+     "bias": -0.19798,
+     "coverage": {
+      "80": {
+       "observed": 0.8538,
+       "promised": 0.84314
+      }
+     }
+    },
+    "away": {
+     "mae": 2.14144,
+     "nll": 2.33831,
+     "crps": 1.48883,
+     "bias": -0.06637,
+     "coverage": {
+      "80": {
+       "observed": 0.89474,
+       "promised": 0.8991
+      }
+     }
+    },
+    "total": {
+     "mae": 3.19332,
+     "nll": 2.77557,
+     "crps": 2.21973,
+     "bias": -0.26435,
+     "coverage": {
+      "80": {
+       "observed": 0.75439,
+       "promised": 0.82671
+      }
+     }
+    }
+   },
+   "Serie A": {
+    "matches": 160,
+    "home": {
+     "mae": 2.52164,
+     "nll": 2.4831,
+     "crps": 1.74809,
+     "bias": -0.20305,
+     "coverage": {
+      "80": {
+       "observed": 0.8,
+       "promised": 0.84203
+      }
+     }
+    },
+    "away": {
+     "mae": 2.26437,
+     "nll": 2.42506,
+     "crps": 1.61673,
+     "bias": -0.51989,
+     "coverage": {
+      "80": {
+       "observed": 0.84375,
+       "promised": 0.88742
+      }
+     }
+    },
+    "total": {
+     "mae": 2.81634,
+     "nll": 2.67246,
+     "crps": 2.0045,
+     "bias": -0.72294,
+     "coverage": {
+      "80": {
+       "observed": 0.80625,
+       "promised": 0.85709
+      }
+     }
+    }
+   },
+   "Bundesliga": {
+    "matches": 126,
+    "home": {
+     "mae": 2.16805,
+     "nll": 2.42422,
+     "crps": 1.55675,
+     "bias": -0.15396,
+     "coverage": {
+      "80": {
+       "observed": 0.90476,
+       "promised": 0.86437
+      }
+     }
+    },
+    "away": {
+     "mae": 2.16425,
+     "nll": 2.3747,
+     "crps": 1.51907,
+     "bias": -0.18809,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.88373
+      }
+     }
+    },
+    "total": {
+     "mae": 2.69804,
+     "nll": 2.61567,
+     "crps": 1.86641,
+     "bias": -0.34205,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.84011
+      }
+     }
+    }
+   },
+   "Ligue 1": {
+    "matches": 126,
+    "home": {
+     "mae": 2.33347,
+     "nll": 2.41261,
+     "crps": 1.58397,
+     "bias": 0.0993,
+     "coverage": {
+      "80": {
+       "observed": 0.85714,
+       "promised": 0.84301
+      }
+     }
+    },
+    "away": {
+     "mae": 2.21833,
+     "nll": 2.38237,
+     "crps": 1.52242,
+     "bias": 0.16255,
+     "coverage": {
+      "80": {
+       "observed": 0.85714,
+       "promised": 0.87485
+      }
+     }
+    },
+    "total": {
+     "mae": 2.56545,
+     "nll": 2.55673,
+     "crps": 1.77453,
+     "bias": 0.26185,
+     "coverage": {
+      "80": {
+       "observed": 0.89683,
+       "promised": 0.84223
+      }
+     }
+    }
+   }
+  },
+  "Team average": {
+   "all": {
+    "matches": 743,
+    "home": {
+     "mae": 2.34073,
+     "nll": 2.45166,
+     "crps": 1.63985,
+     "bias": -0.14091,
+     "coverage": {
+      "80": {
+       "observed": 0.85464,
+       "promised": 0.8541
+      }
+     }
+    },
+    "away": {
+     "mae": 2.06345,
+     "nll": 2.32291,
+     "crps": 1.44743,
+     "bias": -0.07402,
+     "coverage": {
+      "80": {
+       "observed": 0.87887,
+       "promised": 0.87119
+      }
+     }
+    },
+    "total": {
+     "mae": 2.77718,
+     "nll": 2.6497,
+     "crps": 1.95222,
+     "bias": -0.21493,
+     "coverage": {
+      "80": {
+       "observed": 0.83176,
+       "promised": 0.84589
+      }
+     }
+    }
+   },
+   "Premier League": {
+    "matches": 160,
+    "home": {
+     "mae": 2.32181,
+     "nll": 2.45243,
+     "crps": 1.65874,
+     "bias": -0.27632,
+     "coverage": {
+      "80": {
+       "observed": 0.85,
+       "promised": 0.85181
+      }
+     }
+    },
+    "away": {
+     "mae": 1.85339,
+     "nll": 2.2235,
+     "crps": 1.27243,
+     "bias": 0.15858,
+     "coverage": {
+      "80": {
+       "observed": 0.9125,
+       "promised": 0.87298
+      }
+     }
+    },
+    "total": {
+     "mae": 2.65974,
+     "nll": 2.60889,
+     "crps": 1.88081,
+     "bias": -0.11774,
+     "coverage": {
+      "80": {
+       "observed": 0.8375,
+       "promised": 0.84505
+      }
+     }
+    }
+   },
+   "LaLiga": {
+    "matches": 171,
+    "home": {
+     "mae": 2.44932,
+     "nll": 2.50228,
+     "crps": 1.69563,
+     "bias": -0.18802,
+     "coverage": {
+      "80": {
+       "observed": 0.84795,
+       "promised": 0.85495
+      }
+     }
+    },
+    "away": {
+     "mae": 2.03429,
+     "nll": 2.30506,
+     "crps": 1.43848,
+     "bias": -0.04439,
+     "coverage": {
+      "80": {
+       "observed": 0.87719,
+       "promised": 0.87326
+      }
+     }
+    },
+    "total": {
+     "mae": 3.12466,
+     "nll": 2.76854,
+     "crps": 2.18851,
+     "bias": -0.23241,
+     "coverage": {
+      "80": {
+       "observed": 0.76608,
+       "promised": 0.84695
+      }
+     }
+    }
+   },
+   "Serie A": {
+    "matches": 160,
+    "home": {
+     "mae": 2.50702,
+     "nll": 2.46654,
+     "crps": 1.70918,
+     "bias": -0.13548,
+     "coverage": {
+      "80": {
+       "observed": 0.85,
+       "promised": 0.85507
+      }
+     }
+    },
+    "away": {
+     "mae": 2.20426,
+     "nll": 2.38078,
+     "crps": 1.55746,
+     "bias": -0.46177,
+     "coverage": {
+      "80": {
+       "observed": 0.85625,
+       "promised": 0.87333
+      }
+     }
+    },
+    "total": {
+     "mae": 2.80539,
+     "nll": 2.665,
+     "crps": 1.98293,
+     "bias": -0.59725,
+     "coverage": {
+      "80": {
+       "observed": 0.81875,
+       "promised": 0.84629
+      }
+     }
+    }
+   },
+   "Bundesliga": {
+    "matches": 126,
+    "home": {
+     "mae": 2.04337,
+     "nll": 2.39421,
+     "crps": 1.49966,
+     "bias": -0.10245,
+     "coverage": {
+      "80": {
+       "observed": 0.90476,
+       "promised": 0.8541
+      }
+     }
+    },
+    "away": {
+     "mae": 2.08817,
+     "nll": 2.34801,
+     "crps": 1.47949,
+     "bias": -0.10691,
+     "coverage": {
+      "80": {
+       "observed": 0.9127,
+       "promised": 0.8663
+      }
+     }
+    },
+    "total": {
+     "mae": 2.68271,
+     "nll": 2.62121,
+     "crps": 1.87338,
+     "bias": -0.20936,
+     "coverage": {
+      "80": {
+       "observed": 0.89683,
+       "promised": 0.84514
+      }
+     }
+    }
+   },
+   "Ligue 1": {
+    "matches": 126,
+    "home": {
+     "mae": 2.30356,
+     "nll": 2.42053,
+     "crps": 1.59232,
+     "bias": 0.04962,
+     "coverage": {
+      "80": {
+       "observed": 0.8254,
+       "promised": 0.85463
+      }
+     }
+    },
+    "away": {
+     "mae": 2.16625,
+     "nll": 2.37477,
+     "crps": 1.51003,
+     "bias": 0.11568,
+     "coverage": {
+      "80": {
+       "observed": 0.83333,
+       "promised": 0.86828
+      }
+     }
+    },
+    "total": {
+     "mae": 2.51338,
+     "nll": 2.54928,
+     "crps": 1.76204,
+     "bias": 0.16531,
+     "coverage": {
+      "80": {
+       "observed": 0.86508,
+       "promised": 0.84576
+      }
+     }
+    }
+   }
+  },
+  "Two-team average": {
+   "all": {
+    "matches": 743,
+    "home": {
+     "mae": 2.31328,
+     "nll": 2.44222,
+     "crps": 1.62104,
+     "bias": -0.1573,
+     "coverage": {
+      "80": {
+       "observed": 0.8533,
+       "promised": 0.85907
+      }
+     }
+    },
+    "away": {
+     "mae": 2.03539,
+     "nll": 2.30878,
+     "crps": 1.42622,
+     "bias": -0.06256,
+     "coverage": {
+      "80": {
+       "observed": 0.8681,
+       "promised": 0.86785
+      }
+     }
+    },
+    "total": {
+     "mae": 2.75872,
+     "nll": 2.64329,
+     "crps": 1.93647,
+     "bias": -0.21987,
+     "coverage": {
+      "80": {
+       "observed": 0.82369,
+       "promised": 0.84763
+      }
+     }
+    }
+   },
+   "Premier League": {
+    "matches": 160,
+    "home": {
+     "mae": 2.33718,
+     "nll": 2.45612,
+     "crps": 1.66177,
+     "bias": -0.349,
+     "coverage": {
+      "80": {
+       "observed": 0.8625,
+       "promised": 0.85779
+      }
+     }
+    },
+    "away": {
+     "mae": 1.83584,
+     "nll": 2.22057,
+     "crps": 1.27014,
+     "bias": 0.10743,
+     "coverage": {
+      "80": {
+       "observed": 0.91875,
+       "promised": 0.86985
+      }
+     }
+    },
+    "total": {
+     "mae": 2.62025,
+     "nll": 2.61252,
+     "crps": 1.88344,
+     "bias": -0.24157,
+     "coverage": {
+      "80": {
+       "observed": 0.81875,
+       "promised": 0.84659
+      }
+     }
+    }
+   },
+   "LaLiga": {
+    "matches": 171,
+    "home": {
+     "mae": 2.35857,
+     "nll": 2.47577,
+     "crps": 1.64785,
+     "bias": -0.22197,
+     "coverage": {
+      "80": {
+       "observed": 0.83626,
+       "promised": 0.85847
+      }
+     }
+    },
+    "away": {
+     "mae": 1.99674,
+     "nll": 2.28827,
+     "crps": 1.41805,
+     "bias": -0.05281,
+     "coverage": {
+      "80": {
+       "observed": 0.84795,
+       "promised": 0.87248
+      }
+     }
+    },
+    "total": {
+     "mae": 3.12026,
+     "nll": 2.75682,
+     "crps": 2.16118,
+     "bias": -0.27478,
+     "coverage": {
+      "80": {
+       "observed": 0.76023,
+       "promised": 0.84639
+      }
+     }
+    }
+   },
+   "Serie A": {
+    "matches": 160,
+    "home": {
+     "mae": 2.49904,
+     "nll": 2.47023,
+     "crps": 1.69722,
+     "bias": -0.10081,
+     "coverage": {
+      "80": {
+       "observed": 0.83125,
+       "promised": 0.86044
+      }
+     }
+    },
+    "away": {
+     "mae": 2.18166,
+     "nll": 2.38368,
+     "crps": 1.54885,
+     "bias": -0.41077,
+     "coverage": {
+      "80": {
+       "observed": 0.84375,
+       "promised": 0.87143
+      }
+     }
+    },
+    "total": {
+     "mae": 2.79553,
+     "nll": 2.66353,
+     "crps": 1.97023,
+     "bias": -0.51159,
+     "coverage": {
+      "80": {
+       "observed": 0.81875,
+       "promised": 0.85164
+      }
+     }
+    }
+   },
+   "Bundesliga": {
+    "matches": 126,
+    "home": {
+     "mae": 2.06291,
+     "nll": 2.39486,
+     "crps": 1.50955,
+     "bias": -0.04255,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.85919
+      }
+     }
+    },
+    "away": {
+     "mae": 2.04687,
+     "nll": 2.30944,
+     "crps": 1.42511,
+     "bias": -0.01775,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.85849
+      }
+     }
+    },
+    "total": {
+     "mae": 2.66051,
+     "nll": 2.60634,
+     "crps": 1.84727,
+     "bias": -0.0603,
+     "coverage": {
+      "80": {
+       "observed": 0.88095,
+       "promised": 0.84812
+      }
+     }
+    }
+   },
+   "Ligue 1": {
+    "matches": 126,
+    "home": {
+     "mae": 2.23598,
+     "nll": 2.3908,
+     "crps": 1.54766,
+     "bias": -0.0126,
+     "coverage": {
+      "80": {
+       "observed": 0.86508,
+       "promised": 0.85967
+      }
+     }
+    },
+    "away": {
+     "mae": 2.14403,
+     "nll": 2.35286,
+     "crps": 1.48089,
+     "bias": 0.10569,
+     "coverage": {
+      "80": {
+       "observed": 0.84921,
+       "promised": 0.86386
+      }
+     }
+    },
+    "total": {
+     "mae": 2.49536,
+     "nll": 2.53953,
+     "crps": 1.7452,
+     "bias": 0.09309,
+     "coverage": {
+      "80": {
+       "observed": 0.86508,
+       "promised": 0.84507
+      }
+     }
+    }
+   }
+  }
+ },
+ "crps_against": {
+  "League average": {
+   "all": {
+    "home": {
+     "diff": -0.09112,
+     "lo90": -0.12246,
+     "hi90": -0.0597,
+     "p_better": 1.0,
+     "n": 743,
+     "percent": -5.46739
+    },
+    "away": {
+     "diff": -0.08294,
+     "lo90": -0.1053,
+     "hi90": -0.0612,
+     "p_better": 1.0,
+     "n": 743,
+     "percent": -5.57188
+    },
+    "total": {
+     "diff": -0.04504,
+     "lo90": -0.07153,
+     "hi90": -0.01843,
+     "p_better": 0.9974,
+     "n": 743,
+     "percent": -2.30067
+    }
+   },
+   "Premier League": {
+    "home": {
+     "diff": -0.08659,
+     "lo90": -0.12982,
+     "hi90": -0.03507,
+     "p_better": 0.9962,
+     "n": 160,
+     "percent": -5.15456
+    },
+    "away": {
+     "diff": -0.0707,
+     "lo90": -0.11192,
+     "hi90": -0.03172,
+     "p_better": 0.9982,
+     "n": 160,
+     "percent": -5.39852
+    },
+    "total": {
+     "diff": -0.01617,
+     "lo90": -0.05001,
+     "hi90": 0.01698,
+     "p_better": 0.7838,
+     "n": 160,
+     "percent": -0.87601
+    }
+   },
+   "LaLiga": {
+    "home": {
+     "diff": -0.15023,
+     "lo90": -0.21284,
+     "hi90": -0.07976,
+     "p_better": 0.9998,
+     "n": 171,
+     "percent": -8.73492
+    },
+    "away": {
+     "diff": -0.09607,
+     "lo90": -0.14087,
+     "hi90": -0.05393,
+     "p_better": 1.0,
+     "n": 171,
+     "percent": -6.45301
+    },
+    "total": {
+     "diff": -0.09592,
+     "lo90": -0.1673,
+     "hi90": -0.02042,
+     "p_better": 0.9832,
+     "n": 171,
+     "percent": -4.32107
+    }
+   },
+   "Serie A": {
+    "home": {
+     "diff": -0.10533,
+     "lo90": -0.19688,
+     "hi90": -0.01394,
+     "p_better": 0.9724,
+     "n": 160,
+     "percent": -6.02549
+    },
+    "away": {
+     "diff": -0.11733,
+     "lo90": -0.17771,
+     "hi90": -0.05786,
+     "p_better": 1.0,
+     "n": 160,
+     "percent": -7.25718
+    },
+    "total": {
+     "diff": -0.06641,
+     "lo90": -0.11914,
+     "hi90": -0.00802,
+     "p_better": 0.9698,
+     "n": 160,
+     "percent": -3.31325
+    }
+   },
+   "Bundesliga": {
+    "home": {
+     "diff": -0.06479,
+     "lo90": -0.13912,
+     "hi90": 0.003,
+     "p_better": 0.94,
+     "n": 126,
+     "percent": -4.16193
+    },
+    "away": {
+     "diff": -0.07986,
+     "lo90": -0.11612,
+     "hi90": -0.04442,
+     "p_better": 0.9998,
+     "n": 126,
+     "percent": -5.25715
+    },
+    "total": {
+     "diff": -0.02098,
+     "lo90": -0.09366,
+     "hi90": 0.0461,
+     "p_better": 0.6712,
+     "n": 126,
+     "percent": -1.12434
+    }
+   },
+   "Ligue 1": {
+    "home": {
+     "diff": -0.02494,
+     "lo90": -0.06793,
+     "hi90": 0.02183,
+     "p_better": 0.8202,
+     "n": 126,
+     "percent": -1.57452
+    },
+    "away": {
+     "diff": -0.04009,
+     "lo90": -0.09079,
+     "hi90": 0.00541,
+     "p_better": 0.9198,
+     "n": 126,
+     "percent": -2.63325
+    },
+    "total": {
+     "diff": -0.00954,
+     "lo90": -0.04354,
+     "hi90": 0.02274,
+     "p_better": 0.6808,
+     "n": 126,
+     "percent": -0.53785
+    }
+   }
+  },
+  "Team average": {
+   "all": {
+    "home": {
+     "diff": -0.06435,
+     "lo90": -0.08907,
+     "hi90": -0.03914,
+     "p_better": 1.0,
+     "n": 743,
+     "percent": -3.92426
+    },
+    "away": {
+     "diff": -0.04177,
+     "lo90": -0.05883,
+     "hi90": -0.02549,
+     "p_better": 1.0,
+     "n": 743,
+     "percent": -2.88562
+    },
+    "total": {
+     "diff": -0.0397,
+     "lo90": -0.06354,
+     "hi90": -0.0151,
+     "p_better": 0.9952,
+     "n": 743,
+     "percent": -2.03361
+    }
+   },
+   "Premier League": {
+    "home": {
+     "diff": -0.0655,
+     "lo90": -0.11768,
+     "hi90": -0.00982,
+     "p_better": 0.975,
+     "n": 160,
+     "percent": -3.9485
+    },
+    "away": {
+     "diff": -0.0335,
+     "lo90": -0.06799,
+     "hi90": -0.00102,
+     "p_better": 0.9546,
+     "n": 160,
+     "percent": -2.63242
+    },
+    "total": {
+     "diff": -0.05068,
+     "lo90": -0.11646,
+     "hi90": 0.01729,
+     "p_better": 0.8868,
+     "n": 160,
+     "percent": -2.6945
+    }
+   },
+   "LaLiga": {
+    "home": {
+     "diff": -0.12597,
+     "lo90": -0.16221,
+     "hi90": -0.08688,
+     "p_better": 1.0,
+     "n": 171,
+     "percent": -7.42899
+    },
+    "away": {
+     "diff": -0.04573,
+     "lo90": -0.08999,
+     "hi90": -0.00383,
+     "p_better": 0.9648,
+     "n": 171,
+     "percent": -3.17904
+    },
+    "total": {
+     "diff": -0.06469,
+     "lo90": -0.10428,
+     "hi90": -0.02339,
+     "p_better": 0.9956,
+     "n": 171,
+     "percent": -2.95599
+    }
+   },
+   "Serie A": {
+    "home": {
+     "diff": -0.06642,
+     "lo90": -0.14295,
+     "hi90": 0.00399,
+     "p_better": 0.9396,
+     "n": 160,
+     "percent": -3.8861
+    },
+    "away": {
+     "diff": -0.05805,
+     "lo90": -0.09639,
+     "hi90": -0.02214,
+     "p_better": 0.998,
+     "n": 160,
+     "percent": -3.72749
+    },
+    "total": {
+     "diff": -0.04484,
+     "lo90": -0.09067,
+     "hi90": 0.00888,
+     "p_better": 0.9158,
+     "n": 160,
+     "percent": -2.26154
+    }
+   },
+   "Bundesliga": {
+    "home": {
+     "diff": -0.00771,
+     "lo90": -0.04752,
+     "hi90": 0.03174,
+     "p_better": 0.6296,
+     "n": 126,
+     "percent": -0.51401
+    },
+    "away": {
+     "diff": -0.04028,
+     "lo90": -0.06666,
+     "hi90": -0.0161,
+     "p_better": 0.9974,
+     "n": 126,
+     "percent": -2.72258
+    },
+    "total": {
+     "diff": -0.02796,
+     "lo90": -0.09184,
+     "hi90": 0.03304,
+     "p_better": 0.7642,
+     "n": 126,
+     "percent": -1.49234
+    }
+   },
+   "Ligue 1": {
+    "home": {
+     "diff": -0.0333,
+     "lo90": -0.06992,
+     "hi90": 0.00256,
+     "p_better": 0.937,
+     "n": 126,
+     "percent": -2.09102
+    },
+    "away": {
+     "diff": -0.0277,
+     "lo90": -0.06604,
+     "hi90": 0.01349,
+     "p_better": 0.868,
+     "n": 126,
+     "percent": -1.83435
+    },
+    "total": {
+     "diff": 0.00295,
+     "lo90": -0.03268,
+     "hi90": 0.04073,
+     "p_better": 0.455,
+     "n": 126,
+     "percent": 0.16718
+    }
+   }
+  },
+  "Two-team average": {
+   "all": {
+    "home": {
+     "diff": -0.04554,
+     "lo90": -0.06621,
+     "hi90": -0.02475,
+     "p_better": 0.9998,
+     "n": 743,
+     "percent": -2.8091
+    },
+    "away": {
+     "diff": -0.02056,
+     "lo90": -0.03589,
+     "hi90": -0.00547,
+     "p_better": 0.9886,
+     "n": 743,
+     "percent": -1.44131
+    },
+    "total": {
+     "diff": -0.02396,
+     "lo90": -0.04658,
+     "hi90": -0.00136,
+     "p_better": 0.961,
+     "n": 743,
+     "percent": -1.23719
+    }
+   },
+   "Premier League": {
+    "home": {
+     "diff": -0.06852,
+     "lo90": -0.10136,
+     "hi90": -0.03087,
+     "p_better": 0.999,
+     "n": 160,
+     "percent": -4.12317
+    },
+    "away": {
+     "diff": -0.03121,
+     "lo90": -0.05873,
+     "hi90": -0.00557,
+     "p_better": 0.98,
+     "n": 160,
+     "percent": -2.45722
+    },
+    "total": {
+     "diff": -0.05331,
+     "lo90": -0.08643,
+     "hi90": -0.02066,
+     "p_better": 0.9982,
+     "n": 160,
+     "percent": -2.83058
+    }
+   },
+   "LaLiga": {
+    "home": {
+     "diff": -0.0782,
+     "lo90": -0.13161,
+     "hi90": -0.02933,
+     "p_better": 0.9972,
+     "n": 171,
+     "percent": -4.74533
+    },
+    "away": {
+     "diff": -0.0253,
+     "lo90": -0.05672,
+     "hi90": 0.00447,
+     "p_better": 0.9126,
+     "n": 171,
+     "percent": -1.78398
+    },
+    "total": {
+     "diff": -0.03736,
+     "lo90": -0.09836,
+     "hi90": 0.02051,
+     "p_better": 0.8466,
+     "n": 171,
+     "percent": -1.72889
+    }
+   },
+   "Serie A": {
+    "home": {
+     "diff": -0.05446,
+     "lo90": -0.09886,
+     "hi90": -0.00864,
+     "p_better": 0.9708,
+     "n": 160,
+     "percent": -3.20896
+    },
+    "away": {
+     "diff": -0.04945,
+     "lo90": -0.09512,
+     "hi90": -0.00823,
+     "p_better": 0.9792,
+     "n": 160,
+     "percent": -3.19262
+    },
+    "total": {
+     "diff": -0.03214,
+     "lo90": -0.08779,
+     "hi90": 0.025,
+     "p_better": 0.8098,
+     "n": 160,
+     "percent": -1.63147
+    }
+   },
+   "Bundesliga": {
+    "home": {
+     "diff": -0.0176,
+     "lo90": -0.04995,
+     "hi90": 0.01356,
+     "p_better": 0.82,
+     "n": 126,
+     "percent": -1.16574
+    },
+    "away": {
+     "diff": 0.0141,
+     "lo90": -0.00555,
+     "hi90": 0.0364,
+     "p_better": 0.1296,
+     "n": 126,
+     "percent": 0.98916
+    },
+    "total": {
+     "diff": -0.00185,
+     "lo90": -0.03644,
+     "hi90": 0.03233,
+     "p_better": 0.524,
+     "n": 126,
+     "percent": -0.09992
+    }
+   },
+   "Ligue 1": {
+    "home": {
+     "diff": 0.01137,
+     "lo90": -0.03104,
+     "hi90": 0.05603,
+     "p_better": 0.3426,
+     "n": 126,
+     "percent": 0.7344
+    },
+    "away": {
+     "diff": 0.00144,
+     "lo90": -0.03183,
+     "hi90": 0.03496,
+     "p_better": 0.4664,
+     "n": 126,
+     "percent": 0.0975
+    },
+    "total": {
+     "diff": 0.0198,
+     "lo90": -0.0163,
+     "hi90": 0.05712,
+     "p_better": 0.1832,
+     "n": 126,
+     "percent": 1.13426
+    }
+   }
+  }
+ },
+ "reliability": {
+  "home": [
+   {
+    "from": 0.1,
+    "n": 296,
+    "promised": 0.178,
+    "observed": 0.16892
+   },
+   {
+    "from": 0.2,
+    "n": 773,
+    "promised": 0.24842,
+    "observed": 0.25097
+   },
+   {
+    "from": 0.3,
+    "n": 628,
+    "promised": 0.3491,
+    "observed": 0.37102
+   },
+   {
+    "from": 0.4,
+    "n": 532,
+    "promised": 0.44761,
+    "observed": 0.47368
+   },
+   {
+    "from": 0.5,
+    "n": 540,
+    "promised": 0.54998,
+    "observed": 0.56111
+   },
+   {
+    "from": 0.6,
+    "n": 492,
+    "promised": 0.65204,
+    "observed": 0.65854
+   },
+   {
+    "from": 0.7,
+    "n": 547,
+    "promised": 0.74922,
+    "observed": 0.74589
+   },
+   {
+    "from": 0.8,
+    "n": 548,
+    "promised": 0.8437,
+    "observed": 0.85584
+   },
+   {
+    "from": 0.9,
+    "n": 102,
+    "promised": 0.91223,
+    "observed": 0.88235
+   }
+  ],
+  "away": [
+   {
+    "from": 0.1,
+    "n": 538,
+    "promised": 0.16616,
+    "observed": 0.17844
+   },
+   {
+    "from": 0.2,
+    "n": 693,
+    "promised": 0.24923,
+    "observed": 0.26118
+   },
+   {
+    "from": 0.3,
+    "n": 547,
+    "promised": 0.35237,
+    "observed": 0.37112
+   },
+   {
+    "from": 0.4,
+    "n": 450,
+    "promised": 0.44765,
+    "observed": 0.48222
+   },
+   {
+    "from": 0.5,
+    "n": 479,
+    "promised": 0.54989,
+    "observed": 0.54697
+   },
+   {
+    "from": 0.6,
+    "n": 418,
+    "promised": 0.65251,
+    "observed": 0.69617
+   },
+   {
+    "from": 0.7,
+    "n": 483,
+    "promised": 0.7481,
+    "observed": 0.7619
+   },
+   {
+    "from": 0.8,
+    "n": 603,
+    "promised": 0.85518,
+    "observed": 0.85738
+   },
+   {
+    "from": 0.9,
+    "n": 245,
+    "promised": 0.9304,
+    "observed": 0.95102
+   }
+  ],
+  "total": [
+   {
+    "from": 0.2,
+    "n": 823,
+    "promised": 0.25022,
+    "observed": 0.28554
+   },
+   {
+    "from": 0.3,
+    "n": 720,
+    "promised": 0.34819,
+    "observed": 0.37083
+   },
+   {
+    "from": 0.4,
+    "n": 650,
+    "promised": 0.4494,
+    "observed": 0.46308
+   },
+   {
+    "from": 0.5,
+    "n": 608,
+    "promised": 0.54948,
+    "observed": 0.56086
+   },
+   {
+    "from": 0.6,
+    "n": 651,
+    "promised": 0.65112,
+    "observed": 0.67281
+   },
+   {
+    "from": 0.7,
+    "n": 702,
+    "promised": 0.75328,
+    "observed": 0.77778
+   },
+   {
+    "from": 0.8,
+    "n": 268,
+    "promised": 0.82129,
+    "observed": 0.80597
+   }
+  ]
+ },
+ "links": {
+  "matches": 651,
+  "shots": "VORTEX C4, refitted every week",
+  "note": "Average share of each combination at the four pairs of x.5 lines next to both medians. Names give the shots first.",
+  "own": {
+   "rho": 0.45689,
+   "nll": {
+    "diff": -0.15591,
+    "lo90": -0.17926,
+    "hi90": -0.13124,
+    "p_better": 1.0,
+    "n": 651
+   },
+   "promised": {
+    "over_over": 0.32356,
+    "under_under": 0.32249,
+    "over_under": 0.17741,
+    "under_over": 0.17653
+   },
+   "product": {
+    "over_over": 0.25053,
+    "under_under": 0.24946,
+    "over_under": 0.25045,
+    "under_over": 0.24956
+   },
+   "observed": {
+    "over_over": 0.35676,
+    "under_under": 0.31836,
+    "over_under": 0.17051,
+    "under_over": 0.15438
+   }
+  },
+  "cross": {
+   "rho": -0.23361,
+   "nll": {
+    "diff": -0.03248,
+    "lo90": -0.04226,
+    "hi90": -0.02234,
+    "p_better": 1.0,
+    "n": 651
+   },
+   "promised": {
+    "over_over": 0.21417,
+    "under_under": 0.2131,
+    "over_under": 0.2868,
+    "under_over": 0.28592
+   },
+   "product": {
+    "over_over": 0.25054,
+    "under_under": 0.24947,
+    "over_under": 0.25044,
+    "under_over": 0.24956
+   },
+   "observed": {
+    "over_over": 0.23118,
+    "under_under": 0.19278,
+    "over_under": 0.29608,
+    "under_over": 0.27995
+   }
+  },
+  "total": {
+   "rho": 0.29972,
+   "nll": {
+    "diff": -0.06986,
+    "lo90": -0.0877,
+    "hi90": -0.05204,
+    "p_better": 1.0,
+    "n": 651
+   },
+   "promised": {
+    "over_over": 0.29839,
+    "under_under": 0.29668,
+    "over_under": 0.20212,
+    "under_over": 0.20281
+   },
+   "product": {
+    "over_over": 0.25088,
+    "under_under": 0.24916,
+    "over_under": 0.24964,
+    "under_over": 0.25033
+   },
+   "observed": {
+    "over_over": 0.33487,
+    "under_under": 0.28418,
+    "over_under": 0.19816,
+    "under_over": 0.1828
+   }
+  },
+  "team_total": {
+   "rho": 0.17307,
+   "nll": {
+    "diff": -0.02269,
+    "lo90": -0.02925,
+    "hi90": -0.01647,
+    "p_better": 1.0,
+    "n": 651
+   },
+   "promised": {
+    "over_over": 0.2782,
+    "under_under": 0.27602,
+    "over_under": 0.22278,
+    "under_over": 0.223
+   },
+   "product": {
+    "over_over": 0.25111,
+    "under_under": 0.24893,
+    "over_under": 0.24987,
+    "under_over": 0.25009
+   },
+   "observed": {
+    "over_over": 0.31356,
+    "under_under": 0.26863,
+    "over_under": 0.21371,
+    "under_over": 0.20411
+   }
+  },
+  "total_team": {
+   "rho": 0.18267,
+   "nll": {
+    "diff": -0.02348,
+    "lo90": -0.02965,
+    "hi90": -0.0173,
+    "p_better": 1.0,
+    "n": 651
+   },
+   "promised": {
+    "over_over": 0.27873,
+    "under_under": 0.27812,
+    "over_under": 0.22178,
+    "under_over": 0.22136
+   },
+   "product": {
+    "over_over": 0.25032,
+    "under_under": 0.24971,
+    "over_under": 0.2502,
+    "under_over": 0.24978
+   },
+   "observed": {
+    "over_over": 0.30722,
+    "under_under": 0.26306,
+    "over_under": 0.22581,
+    "under_over": 0.20392
+   }
+  }
+ }
+}
