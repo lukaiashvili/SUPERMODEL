@@ -20,6 +20,12 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const Tag = ({ kind }: { kind: Kind }) => <span className={`vp-kind vp-${kind.toLowerCase()}`} title={KIND[kind]}>{kind}</span>;
 const Bet = ({ p }: { p: any }) => <>{p.bet === 'over' ? 'Over' : 'Under'} {p.line}</>;
 
+const Auto = () => <span className="vp-kind vp-auto" title="Saved by the site itself. Not one of your own saves, so it is not counted among them.">AUTO</span>;
+/** Forecasts the site saved by itself, in the shape of a row. */
+const automatic = (data: any) => ((data.automatic ?? []) as any[]).map((x) => ({ ...x, kind: 'AUTO', id: null, counts: true, picks: [], players: null }));
+/** Coming matches first, the next one at the top; then the played ones, the latest first. */
+const order = (rows: any[]) => { const now = Date.now(), at = (x: any) => Date.parse(x.fixture.kickoff_at); return [...rows].sort((a, b) => Number(at(a) < now) - Number(at(b) < now) || (at(a) < now ? at(b) - at(a) : at(a) - at(b)) || a.fixture.id - b.fixture.id || a.market.localeCompare(b.market) || a.model.localeCompare(b.model)); };
+
 function KindDialog({ what, onClose, onSave }: { what: string; onClose: () => void; onSave: (kind: Kind) => void }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); }, []);
@@ -73,7 +79,7 @@ function Row({ x, match }: { x: any; match: boolean }) {
   return (
     <tr data-saved={x.market} className={x.counts ? '' : 'kv-old'}>
       {match && <><td>{fmtDate(x.fixture.kickoff_at)}</td><td>{x.fixture.home} – {x.fixture.away}</td></>}
-      <td><b>{MARKET[x.market as Market]}</b>{x.id && <span className="faint" title="Number of the forecast under Shots, Players, where its players are"> no. {x.id}</span>}{!match && <> <Tag kind={x.kind} /></>}
+      <td><b>{MARKET[x.market as Market]}</b>{x.id && <span className="faint" title="Number of the forecast under Shots, Players, where its players are"> no. {x.id}</span>}{x.kind === 'AUTO' ? <> <Auto /></> : !match && <> <Tag kind={x.kind} /></>}
         <div className="faint" title={`${x.version}, saved ${fmtDate(x.savedAt)}`}>{x.model.split(' + ').map((m: string) => (/^(KAIROS|MAXIMUS)/.test(m) ? modelName(m) : m.split(' ')[0])).join(' + ')} · {fmtDate(x.savedAt)}</div>
         {!x.counts && x.status !== 'kickoff_unclear' && <span className="prov" title="The same model was saved again later for this match. Only the last forecast counts.">saved again later</span>}</td>
       <td>{x.players && <div>{x.players.inside} of {x.players.n} starters inside their 80% range</div>}{x.picks.length ? x.picks.map((p: any) => (
@@ -96,7 +102,8 @@ const Table = ({ rows, match }: { rows: any[]; match: boolean }) => (
 export function SavedForMatch({ id }: { id: number | string }) {
   const q = useQuery({ queryKey: ['saved', 'match', String(id)], queryFn: () => api(`/api/saved${qs({ matchId: id })}`) });
   if (q.error) return <ErrorBox error={q.error} />;
-  return q.data?.items.length ? <Panel title="Saved for this match" right={<span className="faint">all markets</span>} pad={false}><Table rows={q.data.items} match={false} /></Panel> : null;
+  const rows = q.data ? [...q.data.items, ...automatic(q.data)] : [];
+  return rows.length ? <Panel title="Saved for this match" right={<span className="faint">all markets</span>} pad={false}><Table rows={rows} match={false} /></Panel> : null;
 }
 
 const SHOWN = 100;
@@ -108,7 +115,7 @@ export default function Results({ market }: { market?: Market }) {
   const mine = (x: any) => x.kind === kind && (!market || x.market === market || (market === 'shots' && x.market === 'players'));
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
-  const rows = q.data.items.filter(mine), summary = q.data.summary.filter(mine), cell = (s: any) => (s ? <>{s.inside} of {s.n} <span className="faint">({s.promised.toFixed(1)})</span></> : '—');
+  const own = q.data.items.filter(mine), auto = kind === 'REAL' ? automatic(q.data).filter((x) => !market || x.market === market) : [], rows = order([...own, ...auto]), coming = new Set(rows.filter((x) => Date.parse(x.fixture.kickoff_at) > Date.now()).map((x) => x.fixture.id)).size, summary = q.data.summary.filter(mine), cell = (s: any) => (s ? <>{s.inside} of {s.n} <span className="faint">({s.promised.toFixed(1)})</span></> : '—');
   return (
     <>
       <div className="filters">
@@ -117,7 +124,12 @@ export default function Results({ market }: { market?: Market }) {
       </div>
       {!rows.length ? <Panel><Empty>No {kind} forecast has been saved here yet.</Empty></Panel> : (
         <>
-          <Panel title="How the saved forecasts turned out" right={<span className="faint">Home, Away, Total, Players: results inside the 80% range</span>} pad={false}>
+          <Panel title="Saved forecasts" right={<span className="faint">{[`${coming} coming ${coming === 1 ? 'match' : 'matches'}`, `${own.length} saved by you`, kind === 'REAL' && `${auto.length} by the site`].filter(Boolean).join(' · ')}</span>} pad={false}>
+            <Table rows={all ? rows : rows.slice(0, SHOWN)} match />
+            {!all && rows.length > SHOWN && <div className="panel-b"><button onClick={() => setAll(true)}>Show all {rows.length}</button></div>}
+            {auto.length > 0 && <div className="panel-b"><p className="faint mu-note"><Auto /> The site saves the forecasts of the next 10 days by itself; you need not save them again. Played matches leave this list after a week and stay {market === 'shots' ? 'under Compare models' : 'in the Record of their market'}.</p></div>}
+          </Panel>
+          {own.length > 0 && <Panel title="How your own saves turned out" right={<span className="faint">Home, Away, Total, Players: results inside the 80% range</span>} pad={false}>
             <div className="table-wrap"><table className="dense">
               <thead><tr><th>Market</th><th>Model</th><th className="n">Matches</th><th className="n">With result</th><th className="n" title="Of the lines you chose; in brackets how many the model expected to be right">Lines right</th>{['Home', 'Away', 'Total'].map((n) => <th className="n" key={n} title="Results inside the 80% range; in brackets how many the model expected">{n}</th>)}<th className="n" title="Starters whose shots were inside their 80% range">Players</th></tr></thead>
               <tbody>{summary.map((s: any) => (
@@ -127,11 +139,7 @@ export default function Results({ market }: { market?: Market }) {
               ))}</tbody>
             </table></div>
             <div className="panel-b"><p className="faint mu-note">The number in brackets is how many the model itself expected. Being right more often than that over many matches would be good; over a few matches it is mostly chance. Results appear once the match has been imported.</p></div>
-          </Panel>
-          <Panel title="Saved forecasts" right={<span className="faint">{rows.length}</span>} pad={false}>
-            <Table rows={all ? rows : rows.slice(0, SHOWN)} match />
-            {!all && rows.length > SHOWN && <div className="panel-b"><button onClick={() => setAll(true)}>Show all {rows.length}</button></div>}
-          </Panel>
+          </Panel>}
         </>
       )}
     </>

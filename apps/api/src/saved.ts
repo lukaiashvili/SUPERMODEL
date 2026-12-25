@@ -117,7 +117,8 @@ export async function saveForecast(q: SaveRequest) {
 }
 
 // ---------------------------------------------------------------- reading
-export interface SavedSide { expected: number; interval80: [number, number]; promised: number; actual: number | null }
+export interface AutomaticSide { expected: number; interval80: [number, number]; actual: number | null }
+export interface SavedSide extends AutomaticSide { promised: number }
 export interface SavedPick extends PickInput { side: Side; probability: number; savedAt: Date; won: boolean | null; counts: boolean }
 export interface Item {
   market: Market | 'players'; kind: Kind; sha256: string; id: number | null; model: string; version: string; savedAt: Date; status: Status;
@@ -130,6 +131,11 @@ interface Numbers { expected: number; interval80: [number, number]; pmf: number[
 const promised = (x: { interval80: [number, number]; pmf: number[] }) => x.pmf.slice(x.interval80[0], x.interval80[1] + 1).reduce((s, p) => s + p, 0);
 const side = (x: Numbers, actual: number | null | undefined): SavedSide => ({ expected: x.expected, interval80: x.interval80, promised: promised(x), actual: actual ?? null });
 const inside = (x: SavedSide) => x.actual !== null && x.interval80[0] <= x.actual && x.actual <= x.interval80[1];
+
+/** A forecast the site archived by itself. It is shown beside the saves of a person and never enters their summary. */
+export type Automatic = Omit<Item, 'kind' | 'id' | 'counts' | 'picks' | 'players' | 'sides'> & { sides: Partial<Record<Side, AutomaticSide>> };
+/** Played matches stay in the list this long; after that the Record of the market has them. */
+const AUTOMATIC_DAYS = 7;
 
 const TEAMS = `LEFT JOIN teams h ON h.source = f.source AND h.source_id = f.home_team_source_id LEFT JOIN teams a ON a.source = f.source AND a.source_id = f.away_team_source_id`;
 const FIXTURE = `f.tournament_source_id AS competition_id, f.start_time_utc AS kickoff_at, coalesce(h.name, f.home_team_name, 'Team ' || f.home_team_source_id) AS home, coalesce(a.name, f.away_team_name, 'Team ' || f.away_team_source_id) AS away`;
@@ -185,7 +191,42 @@ export async function savedForecasts(q: { matchId?: number; competitionId?: numb
   for (const x of last.values()) x.counts = true;
 
   items.sort((a, b) => +b.fixture.kickoff_at - +a.fixture.kickoff_at || a.fixture.id - b.fixture.id || a.market.localeCompare(b.market) || +a.savedAt - +b.savedAt);
-  return { items, summary: summarize(items) };
+  return { items, automatic: await automaticForecasts(where, params, teams, items), summary: summarize(items) };
+}
+
+/**
+ * What the site archived by itself for coming and just played matches: of every model the last forecast before kickoff. A forecast that is also saved
+ * as REAL is left out, because `items` has it.
+ */
+async function automaticForecasts(where: string, params: unknown[], teams: Awaited<ReturnType<typeof savedTeams>>, items: Item[]): Promise<Automatic[]> {
+  const real = new Set(items.filter((x) => x.kind === 'REAL').map((x) => `${x.fixture.id}/${x.market}/${x.sha256}`)), since = Date.now() - AUTOMATIC_DAYS * 86_400_000;
+  const learning = Object.keys(LEARNING) as (keyof typeof LEARNING)[];
+  const rows = (await getPool().query(`SELECT p.source_match_id AS id, p.market, p.side, p.model_sha256, p.predicted_at, p.pre_match, p.match_finished, p.expected::float8 AS expected, p.forecast->'interval80' AS interval80,
+      m.version, concat_ws(' ', m.params->>'model', m.params->>'name') AS model, ${FIXTURE}
+    FROM matchup_predictions_checked p JOIN matchup_models m ON m.sha256 = p.model_sha256 JOIN season_fixtures f ON f.source = p.source AND f.source_match_id = p.source_match_id ${TEAMS}
+    WHERE p.source = 'whoscored' AND p.market = ANY($3::text[]) AND f.start_time_utc > $4 AND ${where} ORDER BY p.id`, [...params, learning.map((m) => MARKETS[m]), new Date(since)])).rows;
+  const last = new Map<string, any[]>();
+  for (const r of rows) {
+    const k = `${r.id}/${r.market}/${r.model}`, g = last.get(k);
+    if (g?.[0].model_sha256 === r.model_sha256) g!.push(r);
+    else if (!g || r.pre_match === true) last.set(k, [r]);                     // rows come in the order they were archived
+  }
+  const groups = [...last.values()].filter((g) => g.length === SIDES.length), out: Automatic[] = [];
+  for (const market of learning) {
+    const mine = groups.filter((g) => g[0].market === MARKETS[market]), done = [...new Set(mine.filter((g) => g[0].match_finished).map((g) => g[0].id as number))];
+    const actuals: Map<number, Record<Side, number>> = done.length ? await LEARNING[market].actuals(done) : new Map();
+    for (const g of mine) {
+      const r = g[0], actual = actuals.get(r.id), status: Status = !r.match_finished ? 'waiting' : r.pre_match !== true ? 'kickoff_unclear' : actual ? 'scored' : 'unverified';
+      out.push({ market, sha256: r.model_sha256, model: r.model, version: r.version, savedAt: r.predicted_at, status, fixture: { id: r.id, competition_id: r.competition_id, kickoff_at: r.kickoff_at, home: r.home, away: r.away },
+        sides: Object.fromEntries(g.map((x) => [x.side, { expected: x.expected, interval80: x.interval80, actual: status === 'scored' ? actual![x.side as Side] : null }])) });
+    }
+  }
+  for (const f of teams) if (+f.kickoff_at > since) for (const p of f.predictions) {
+    if (!p.automatic) continue;
+    out.push({ market: 'shots', sha256: p.sha256!, model: `${p.model} ${p.name}`, version: p.version, savedAt: p.predictedAt, status: p.status, fixture: { id: f.id, competition_id: f.competition_id, kickoff_at: f.kickoff_at, home: f.home, away: f.away },
+      sides: Object.fromEntries(SIDES.map((s) => [s, { expected: p.sides[s].expected, interval80: p.sides[s].interval80, actual: p.status === 'scored' ? f.actual![s] : null }])) });
+  }
+  return out.filter((x) => !real.has(`${x.fixture.id}/${x.market}/${x.sha256}`));
 }
 
 /** One line for each market, model and type. REAL and TEST are never added together. */
