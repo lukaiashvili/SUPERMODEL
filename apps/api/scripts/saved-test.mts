@@ -108,7 +108,12 @@ const auto = await archiveTeams(), more = await archiveTeams();
 check('B2, C4 and C5 for every match of the next days, once', auto.models.length === 3 && auto.predictions === (3 * 3 - 1) * 3 && more.predictions === 0, { auto, more });
 const list = await saved(), shots = list.items.filter((x: any) => x.market === 'shots').map((x: any) => `${x.fixture.id} ${x.model.split(' ')[0]} ${x.kind}`).sort();
 check('the list holds what a person saved, the old button included, and not the automatic rows', isDeepStrictEqual(shots, ['201 C1 REAL', '202 C4 REAL', '204 B2 REAL']), shots);
+const autos = (l: any, market: string) => l.automatic.filter((x: any) => x.market === market).map((x: any) => `${x.fixture.id} ${x.model.split(' ')[0]}`).sort();
+check('the automatic rows are listed apart, without what a person saved', isDeepStrictEqual(autos(list, 'shots'), ['201 B2', '201 C4', '201 C5', '202 B2', '202 C5', '203 B2', '203 C4', '203 C5']) && isDeepStrictEqual(autos(list, 'fouls'), ['202 Hector', '203 Hector']) && isDeepStrictEqual(autos(list, 'cards'), ['202 Nemesis', '203 Nemesis'])
+  && isDeepStrictEqual(autos(list, 'throwins'), ['202 Achilles', '203 Achilles', '203 MAXIMUS']) && list.automatic.every((x: any) => x.status === 'waiting' && ['home', 'away', 'total'].every((k) => x.sides[k].interval80.length === 2)), list.automatic.map((x: any) => `${x.market} ${x.fixture.id} ${x.model}`));
+check('one match can be asked for', autos(await saved('?matchId=202'), 'shots').length === 2 && (await saved('?matchId=202')).automatic.every((x: any) => x.fixture.id === 202));
 await save({ market: 'shots', matchId: 201, snapshot: C4.runId });
+check('saved by hand, it leaves the automatic list', !autos(await saved(), 'shots').includes('201 C4'));
 check('an automatic forecast can be saved by hand afterwards', (await saved('?matchId=201')).items.some((x: any) => x.market === 'shots' && x.model.startsWith('C4')));
 
 // ---- marks disturb nobody
@@ -136,6 +141,8 @@ check('a result that is not proven judges nothing', get(202, 'throwins').status 
 const sum = (m: string, k = 'REAL') => after.summary.find((x: any) => x.market === m && x.kind === k && x.model !== 'Achilles');
 check('the summary counts lines and ranges, REAL and TEST apart', sum('offsides').picks.decided === 2 && sum('offsides').picks.won === 1 && near(sum('offsides').picks.expected, o.picks[0].probability + o.picks[1].probability) && sum('offsides', 'TEST').picks.won === 0 && sum('throwins').matches === 2 && sum('throwins').scored === 1
   && sum('offsides').sides.total.inside === Number(o.sides.total.interval80[0] <= 3 && 3 <= o.sides.total.interval80[1]) && near(sum('offsides').sides.total.mae, Math.abs(o.sides.total.expected - 3)), after.summary);
+const autoDone = (id: number, m: string, model: string) => after.automatic.find((x: any) => x.fixture.id === id && x.market === m && x.model.startsWith(model));
+check('automatic forecasts get their results too, and stay out of the summary', autoDone(201, 'shots', 'C5').status === 'scored' && autoDone(201, 'shots', 'C5').sides.total.actual === 13 && autoDone(202, 'fouls', 'Hector').status === 'unverified' && autoDone(202, 'fouls', 'Hector').sides.total.actual === null && !after.summary.some((x: any) => x.model.startsWith('C5')), after.automatic.length);
 const record = (await call('/kairos/record')).body, compare = (await call(`/vortex/comparison?runs=${[B2, C4, C5].map((r) => r.runId).join(',')}`)).body;
 check('the Record and the comparison read the archive, not the saves', record.archivedMatches === 3 && record.scored === 1 && compare.commonMatches === 1 && compare.scores.length === 3 && compare.runs.find((r: any) => r.model === 'C5').saved === 3, [record.archivedMatches, record.scored, compare.commonMatches, compare.runs]);
 check('nothing that was saved has changed', isDeepStrictEqual((await db.query(`SELECT count(*)::int AS n FROM matchup_predictions WHERE ${ARCHIVE}`)).rows[0].n, Number(archive.n)));
@@ -143,6 +150,9 @@ check('nothing that was saved has changed', isDeepStrictEqual((await db.query(`S
 // ---- a new round of results: a new forecast of the same match, and only the last save of it counts
 const K2 = await snap.offsides(203), old = (await db.query(`SELECT DISTINCT model_sha256 AS s FROM matchup_predictions p JOIN matchup_models m ON m.sha256 = p.model_sha256 WHERE market = 'team_offsides' AND source_match_id = 203`)).rows.map((r) => r.s);
 check('new results made a new forecast', !!K2 && !old.includes(K2));
+await archiveKairos();
+const k203 = (await saved('?matchId=203')).automatic.filter((x: any) => x.market === 'offsides');
+check('of an automatic forecast made twice only the last one is listed', k203.length === new Set(k203.map((x: any) => x.model)).size && k203.some((x: any) => x.sha256 === K2), k203);
 await none('the forecast from before the results', 409, /new results/, save({ market: 'offsides', matchId: 203, snapshot: K }));
 check('the new one is archived and saved', (await save({ market: 'offsides', matchId: 203, snapshot: K2 })).status === 201);
 
@@ -151,6 +161,7 @@ const show = await (await import('./kairos-page.mts')).pageRenderer(`http://127.
 const all = await show('?tab=results'), off = await show('?tab=kairos&view=saved'), one = await show('?tab=maximus&league=2&match=203'), kpage = await show('?tab=kairos&league=2&match=203'), late = await show('?tab=kairos&league=2&match=204'), foulPage = await show('?tab=hector&view=saved'), cardPage = await show('?tab=nemesis&view=saved');
 check('page: Results shows every market with right and wrong', ['Shots, Team', 'Offsides', 'Throw Ins', 'Fouls', 'Cards', 'right', 'wrong', 'Club 0 – Club 1'].every((x) => all.text.includes(x)) && !all.html.includes('>TEST</span>'), all.text.slice(0, 1500));
 check('page: Offsides, Saved shows only offsides', off.html.includes('data-saved="offsides"') && !off.html.includes('data-saved="throwins"'), off.text.slice(0, 600));
+check('page: automatic forecasts are marked, in Results and in the tab of a market', all.html.includes('>AUTO</span>') && foulPage.html.includes('>AUTO</span>') && foulPage.text.includes('by the site') && !foulPage.html.includes('>TEST</span>'), foulPage.text.slice(0, 600));
 check('page: both forecasts offer Save, and what is saved for the match', one.html.includes('data-save="throwins"') && kpage.html.includes('data-save="offsides"') && kpage.text.includes('Saved for this match'));
 check('page: Fouls, Saved shows only fouls, under Hector', foulPage.html.includes('data-saved="fouls"') && !foulPage.html.includes('data-saved="offsides"') && foulPage.text.includes('Hector'), foulPage.text.slice(0, 600));
 check('page: Cards, Saved shows only cards, under Nemesis', cardPage.html.includes('data-saved="cards"') && !cardPage.html.includes('data-saved="fouls"') && cardPage.text.includes('Nemesis'), cardPage.text.slice(0, 600));
